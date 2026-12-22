@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { adminBackRow, adminMenuRows, adminPagedRows, broadcastConfirmRows, cancelFormRow } from '../keyboards/admin.keyboard.js';
 import { listAdminLogs } from '../services/admin-log.service.js';
+import { getPaymentDetails } from '../services/payment/index.js';
 import { countUnverified } from '../services/product.service.js';
 import { listCustomers } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -23,6 +24,8 @@ const ACTION_LABEL = {
   'product.verify_price': '✅ Narx tasdiqlandi',
   'product.delete': '🗑 Mahsulot o‘chirildi',
   'order.status': '🛒 Buyurtma holati o‘zgardi',
+  'order.payment': '⚠️ To‘lov rad etildi',
+  'setting.update': '⚙️ Sozlama o‘zgartirildi',
   'broadcast.start': '📢 Tarqatma boshlandi',
   'broadcast.completed': '📢 Tarqatma yakunlandi',
   'broadcast.interrupted': '⏸ Tarqatma to‘xtab qoldi',
@@ -51,7 +54,8 @@ export async function showAdminMenu(ctx) {
     unverified > 0
       ? `\n\n⚠️ <b>${unverified} ta mahsulot narxi tekshirilmagan.</b>\nHaqiqiy savdodan oldin 📦 Mahsulotlar bo‘limida tasdiqlang.`
       : '';
-  await render(ctx, `⚙️ <b>ADMIN PANEL</b>${warning}`, adminMenuRows());
+  const demo = (await getPaymentDetails()) ? '' : '\n\n🧪 <b>DEMO rejim:</b> to‘lov qabul qilish uchun 💳 To‘lov ma’lumotlari bo‘limida kartani kiriting.';
+  await render(ctx, `⚙️ <b>ADMIN PANEL</b>${warning}${demo}`, adminMenuRows());
 }
 
 export function registerAdminHandlers(bot, { env, flows, broadcaster }) {

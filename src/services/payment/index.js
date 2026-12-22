@@ -1,19 +1,18 @@
+import { getSetting } from '../setting.service.js';
 import { demoProvider } from './demo.provider.js';
+import { manualProvider } from './manual.provider.js';
+
+export const PAYMENT_DETAILS_KEY = 'payment_details';
+export const getPaymentDetails = () => getSetting(PAYMENT_DETAILS_KEY);
 
 /**
  * Payment provider contract
  *   name            stored in Order.paymentProvider
  *   initialStatus   Order.paymentStatus of a new order (never "paid")
- *   customerNotice  HTML line shown on the confirmation and order screens
+ *   customerNotice  HTML line shown on the confirmation screen
  *
- * A real provider additionally needs a checkout step and a server-side callback that verifies the
+ * An automatic provider additionally needs a checkout step and a server-side callback that verifies the
  * signature, the amount, the currency and the order, and that is idempotent per provider transaction.
  * Only such a verified callback may set paymentStatus to "paid". See "Payments" in README.md.
  */
-const providers = new Map([demoProvider].map((provider) => [provider.name, provider]));
-
-export function getPaymentProvider(name) {
-  const provider = providers.get(name);
-  if (!provider) throw new Error(`Unknown PAYMENT_PROVIDER "${name}". Available: ${[...providers.keys()].join(', ')}`);
-  return provider;
-}
+export const getPaymentProvider = async () => ((await getPaymentDetails()) ? manualProvider : demoProvider);

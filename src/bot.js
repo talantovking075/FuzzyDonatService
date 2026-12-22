@@ -2,11 +2,13 @@ import { createTelegraf } from './config/bot.js';
 import { registerAdminHandlers } from './handlers/admin.handler.js';
 import { registerAdminGameHandlers } from './handlers/admin-game.handler.js';
 import { registerAdminOrderHandlers } from './handlers/admin-order.handler.js';
+import { registerAdminPaymentHandlers } from './handlers/admin-payment.handler.js';
 import { registerAdminProductHandlers } from './handlers/admin-product.handler.js';
 import { registerAdminStatisticsHandlers } from './handlers/admin-statistics.handler.js';
 import { registerCatalogHandlers } from './handlers/catalog.handler.js';
 import { registerHistoryHandlers } from './handlers/history.handler.js';
 import { registerOrderHandlers } from './handlers/order.handler.js';
+import { registerPaymentHandlers } from './handlers/payment.handler.js';
 import { registerProductHandlers } from './handlers/product.handler.js';
 import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js';
 import { adminOnly, isAdmin } from './middlewares/admin.middleware.js';
@@ -15,7 +17,6 @@ import { session } from './middlewares/session.middleware.js';
 import { loadUser, oneAtATime, privateChatsOnly, rateLimit, trackBlocking } from './middlewares/user.middleware.js';
 import { createBroadcastService } from './services/broadcast.service.js';
 import { createNotificationService } from './services/notification.service.js';
-import { getPaymentProvider } from './services/payment/index.js';
 import { AppError } from './utils/AppError.js';
 import { endConversation } from './utils/conversation.js';
 
@@ -23,12 +24,11 @@ import { endConversation } from './utils/conversation.js';
 export function createBot(env) {
   const bot = createTelegraf(env);
   const adminId = env.ADMIN_TELEGRAM_ID;
-  const paymentProvider = getPaymentProvider(env.PAYMENT_PROVIDER);
-  const notifier = createNotificationService({ telegram: bot.telegram, adminId, paymentProvider });
+  const notifier = createNotificationService({ telegram: bot.telegram, adminId });
   const broadcaster = createBroadcastService({ telegram: bot.telegram, adminId, notifier });
   // Conversation name -> { handle(ctx, text), anyMessage? }. Names starting with "admin:" are admin-only.
   const flows = new Map();
-  const deps = { env, flows, notifier, broadcaster, paymentProvider };
+  const deps = { env, flows, notifier, broadcaster };
 
   bot.catch(handleUnexpectedError);
   bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, session, showAppErrors);
@@ -41,12 +41,14 @@ export function createBot(env) {
   registerCatalogHandlers(bot, deps);
   registerProductHandlers(bot, deps);
   registerOrderHandlers(bot, deps);
+  registerPaymentHandlers(bot, deps);
   registerHistoryHandlers(bot, deps);
   registerAdminHandlers(bot, deps);
   registerAdminGameHandlers(bot, deps);
   registerAdminProductHandlers(bot, deps);
   registerAdminOrderHandlers(bot, deps);
   registerAdminStatisticsHandlers(bot, deps);
+  registerAdminPaymentHandlers(bot, deps);
 
   bot.action('noop', () => {});
   bot.on('callback_query', () => {

@@ -3,8 +3,9 @@
 A Telegram bot shop for game top-ups and digital products. Customers order and the Super Admin manages the
 whole shop inside Telegram. The interface is in Uzbek (Latin). There is no website and no Mini App.
 
-> **DEMO mode.** The bot accepts orders but takes no payments and delivers nothing automatically.
-> The admin processes every order by hand. See [Payments](#payments).
+> **Payments are checked by hand.** Customers transfer money to the shop's card and send a picture of the receipt; the
+> admin confirms it and delivers the order. Until the admin enters a card, the bot runs in DEMO mode and takes orders
+> without payment. See [Payments](#payments).
 
 ## Setup
 
@@ -67,8 +68,17 @@ the bot locally with the production token.
 
 ## Payments
 
-Payment providers live in `src/services/payment/`; today there is only `demo`, which never marks an order as paid. Before
-adding a real one (`PAYMENT_PROVIDER`):
+The admin enters the card in `/admin` → 💳 To‘lov ma’lumotlari. From then on:
+
+1. The customer confirms the cart, sees the card and the total, and sends the receipt as a photo or PDF.
+2. The admin gets the receipt with the order, **checks in the bank app that the money arrived** and presses
+   *Pul tushdi, tasdiqlash* or *Pul tushmagan* (the customer can then send another receipt). A picture that was already
+   used for another order is flagged, but an edited one is not: only the bank account is proof.
+3. Refunds are made by hand.
+
+The bot never asks for account passwords, card PINs or codes.
+
+Providers live in `src/services/payment/`. Before adding an automatic one:
 
 - check the provider's documentation and that your business is eligible to use it;
 - verify the signature of every callback, and compare order, amount and currency with the database on the server;
@@ -93,10 +103,11 @@ src/
 
 - **Orders** are created from current database values. If a price changed while the customer was ordering, they see the new
   price and confirm again. Name, amount and price are immutable snapshots.
+- **Cart:** up to 10 different products, 20 of each. It is stored in MongoDB for 7 days and never contains prices.
 - **Duplicates** are impossible: each confirmation screen has a token with a unique index in `orders`.
 - **Statuses:** `pending → confirmed → processing → completed`; every unfinished order can be cancelled. Completed and
   cancelled are final.
 - **Conversations** are stored in MongoDB (`sessions`), survive restarts and expire after 30 minutes.
 - **Deleting** a category or product only hides it, so order history stays intact.
 - **Broadcasts** run in the background in batches. If a restart interrupts one, the admin gets a button to continue it.
-- Two collections were added to the seven in the specification: `sessions` and `broadcasts`.
+- Three collections were added to the seven in the specification: `carts`, `sessions` and `broadcasts`.

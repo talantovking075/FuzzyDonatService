@@ -38,8 +38,6 @@ const RULES = {
     },
   },
   NODE_ENV: { fallback: 'development', parse: (raw) => raw },
-  // Optional. Only "demo" exists today, see src/services/payment/index.js.
-  PAYMENT_PROVIDER: { fallback: 'demo', parse: (raw) => raw },
   // Optional. Set it only when using a self-hosted Bot API server.
   TELEGRAM_API_ROOT: {
     fallback: 'https://api.telegram.org',

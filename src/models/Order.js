@@ -12,24 +12,53 @@ const customerInfoSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const itemSchema = new mongoose.Schema(
+  {
+    productId: { type: ObjectId, ref: 'Product', required: true },
+    gameName: { type: String, required: true },
+    productName: { type: String, required: true },
+    amount: { type: String, required: true },
+    price: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+);
+
+const paymentProofSchema = new mongoose.Schema(
+  {
+    // Telegram's own file identifiers; the picture itself stays on Telegram's servers.
+    fileId: { type: String, required: true },
+    fileUniqueId: { type: String, required: true },
+    kind: { type: String, required: true, enum: ['photo', 'document'] },
+    submittedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 // Everything the customer agreed to is immutable: later catalog changes never touch existing orders.
 const orderSchema = new mongoose.Schema(
   {
     orderNumber: { type: String, required: true, unique: true, immutable: true },
     userId: { type: ObjectId, ref: 'User', required: true, immutable: true },
-    productId: { type: ObjectId, ref: 'Product', required: true, immutable: true },
-    gameNameSnapshot: { type: String, required: true, immutable: true },
+    // Name, amount and price per piece of every ordered product.
+    items: { type: [itemSchema], immutable: true },
+    // Short title for lists, e.g. "60 UC ×2 +1".
     productNameSnapshot: { type: String, required: true, immutable: true },
-    amountSnapshot: { type: String, required: true, immutable: true },
+    // Total of the order.
     priceSnapshot: { type: Number, required: true, min: 1, immutable: true },
     currency: { type: String, required: true, enum: [CURRENCY], default: CURRENCY, immutable: true },
+    // Only on orders from before the cart existed: they had exactly one product and no items.
+    productId: { type: ObjectId, ref: 'Product', immutable: true },
+    gameNameSnapshot: { type: String, immutable: true },
+    amountSnapshot: { type: String, immutable: true },
     customerInfo: { type: [customerInfoSchema], required: true, immutable: true },
     status: { type: String, required: true, enum: Object.values(ORDER_STATUS), default: ORDER_STATUS.PENDING },
     paymentProvider: { type: String, required: true, immutable: true },
     paymentStatus: { type: String, required: true, enum: Object.values(PAYMENT_STATUS) },
+    paymentProof: { type: paymentProofSchema, default: undefined },
     // One per confirmation screen; the unique index makes duplicate submissions impossible.
     idempotencyKey: { type: String, required: true, unique: true, immutable: true },
-    // False until the Super Admin received the notification; retried after a restart.
+    // False while the Super Admin still has to be told about the order or its receipt; retried after a restart.
     adminNotified: { type: Boolean, default: false },
   },
   { timestamps: true },
@@ -39,5 +68,7 @@ orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ createdAt: 1 }, { name: 'unnotified', partialFilterExpression: { adminNotified: false } });
+
+orderSchema.index({ 'paymentProof.fileUniqueId': 1 }, { sparse: true });
 
 export const Order = mongoose.model('Order', orderSchema);

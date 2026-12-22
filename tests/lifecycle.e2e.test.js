@@ -18,7 +18,7 @@ test('only one instance polls; the next one takes over after shutdown, drafts su
   await waitFor(() => telegram.pollerCount() === 1, 'polling');
   const buyer = createPerson(telegram, { id: 1 });
   const { _id } = await db.collection('products').findOne({ seedKey: 'pubg-mobile:60-uc' });
-  await buyer.pressData(`b:${_id}`);
+  await buyer.startOrder(_id);
 
   const second = await startServer({ telegram, uri });
   await waitFor(() => second.output().includes('Another instance is polling'), 'the second instance to wait');

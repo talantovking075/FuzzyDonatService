@@ -1,11 +1,13 @@
-import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
+import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS } from '../config/constants.js';
+import { isUnpaid } from '../services/order.service.js';
+import { orderEmoji } from '../utils/views.js';
 import { btn, chunk, pagerRow } from './common.keyboard.js';
 
 export const adminMenuRows = () => [
   [btn('🎮 Kategoriyalar', 'a:g'), btn('📦 Mahsulotlar', 'a:p')],
   [btn('🛒 Buyurtmalar', 'a:o'), btn('👥 Mijozlar', 'a:u:0')],
   [btn('📊 Statistika', 'a:s'), btn('📢 Xabar tarqatish', 'a:b')],
-  [btn('📜 Amallar tarixi', 'a:l:0')],
+  [btn('💳 To‘lov ma’lumotlari', 'a:y'), btn('📜 Amallar tarixi', 'a:l:0')],
   [btn('🔙 Asosiy menyu', 'm')],
 ];
 
@@ -27,7 +29,7 @@ export const ordersMenuRows = (counts) => {
 export const orderListRows = (filter, result) => [
   ...result.items.map((order) => [
     btn(
-      `${ORDER_STATUS_LABEL[order.status].split(' ')[0]} ${order.orderNumber} · ${order.productNameSnapshot}`,
+      `${orderEmoji(order)} ${order.orderNumber} · ${order.productNameSnapshot}`,
       `a:o:v:${order.id}`,
     ),
   ]),
@@ -43,11 +45,21 @@ const STATUS_ACTION = {
 };
 
 /** Final statuses cannot be undone, so they ask for confirmation (a:o:c) instead of applying at once (a:o:s). */
-export const adminOrderRows = (order) => [
-  ...ORDER_TRANSITIONS[order.status].map((next) => [
-    btn(STATUS_ACTION[next], `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`),
-  ]),
-  [btn('🔄 Yangilash', `a:o:v:${order.id}`), btn('🛒 Buyurtmalar', 'a:o')],
+export function adminOrderRows(order) {
+  const inReview = order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW;
+  const actions = ORDER_TRANSITIONS[order.status].filter((next) => next !== ORDER_STATUS.CONFIRMED || !isUnpaid(order));
+  const label = (next) => (inReview && next === ORDER_STATUS.CONFIRMED ? '✅ Pul tushdi, tasdiqlash' : STATUS_ACTION[next]);
+  return [
+    ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
+    ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
+    ...(order.paymentProof ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
+    [btn('🔄 Yangilash', `a:o:v:${order.id}`), btn('🛒 Buyurtmalar', 'a:o')],
+  ];
+}
+
+export const paymentDetailsRows = (exists) => [
+  [btn(exists ? '✏️ O‘zgartirish' : '➕ Kiritish', 'a:y:e'), ...(exists ? [btn('🗑 O‘chirish', 'a:y:d')] : [])],
+  adminBackRow(),
 ];
 
 export const broadcastConfirmRows = (token) => [[btn('📢 Yuborish', `af:bc:${token}`)], cancelFormRow()];

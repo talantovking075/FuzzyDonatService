@@ -1,6 +1,6 @@
 import { PAYMENT_STATUS } from '../../config/constants.js';
 
-/** Accepts orders without taking any money. Never reports an order as paid. */
+/** Accepts orders without taking any money. Active until the admin enters payment details. */
 export const demoProvider = {
   name: 'demo',
   initialStatus: PAYMENT_STATUS.DEMO,

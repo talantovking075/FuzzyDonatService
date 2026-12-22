@@ -1,6 +1,7 @@
 import { ORDER_STATUS_LABEL } from '../config/constants.js';
 import { adminOrderRows, confirmRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
-import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders } from '../services/order.service.js';
+import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders, rejectPayment } from '../services/order.service.js';
+import { AppError } from '../utils/AppError.js';
 import { render } from '../utils/telegram.js';
 import { adminOrderText } from '../utils/views.js';
 
@@ -33,10 +34,22 @@ export function registerAdminOrderHandlers(bot, { env, notifier }) {
     );
   });
 
-  bot.action(new RegExp(`^a:o:s:([a-f\\d]{24}):${STATUS}$`), async (ctx) => {
-    const [, id, next] = ctx.match;
-    const order = await changeOrderStatus(id, next, env.ADMIN_TELEGRAM_ID);
+  bot.action(/^a:o:r:([a-f\d]{24})$/, async (ctx) => {
+    const order = await getOrder(ctx.match[1]);
+    if (!order.paymentProof) throw new AppError('Bu buyurtmada chek yo‘q.');
+    if (!(await notifier.paymentProof(order))) throw new AppError('Chekni yuborib bo‘lmadi. Qayta urinib ko‘ring.');
+  });
+
+  /** Tells the customer about a change and shows the updated order. */
+  async function announce(ctx, order) {
     const reached = await notifier.orderStatusChanged(order);
     await showOrder(ctx, order, reached ? '' : '⚠️ Holat saqlandi, lekin mijozga xabar yetib bormadi.\n\n');
+  }
+
+  bot.action(/^a:o:n:([a-f\d]{24})$/, async (ctx) => announce(ctx, await rejectPayment(ctx.match[1], env.ADMIN_TELEGRAM_ID)));
+
+  bot.action(new RegExp(`^a:o:s:([a-f\\d]{24}):${STATUS}$`), async (ctx) => {
+    const [, id, next] = ctx.match;
+    await announce(ctx, await changeOrderStatus(id, next, env.ADMIN_TELEGRAM_ID));
   });
 }

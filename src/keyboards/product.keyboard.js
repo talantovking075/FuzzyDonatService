@@ -5,13 +5,28 @@ import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
 export const productListRows = (gameId, result) => [
   ...result.items.map((product) => [btn(`${product.name} — ${formatPrice(product.price)}`, `p:${product.id}`)]),
   ...pagerRow(`g:${gameId}`, result),
+  [btn('🧺 Savat', 'k')],
   [btn('🔙 Kategoriyalar', 'c'), mainMenuButton()],
 ];
 
-export const productRows = (product) => [
-  [btn('🛒 Buyurtma berish', `b:${product.id}`)],
-  [btn('🔙 Orqaga', `g:${product.gameId}:0`), mainMenuButton()],
+export const productRows = (product, cartSize) => [
+  [btn('➕ Savatga qo‘shish', `k:a:${product.id}`)],
+  ...(cartSize > 0 ? [[btn('🧺 Savatga o‘tish', 'k')]] : []),
+  [btn('🔙 Yana tanlash', `g:${product.gameId}:0`), mainMenuButton()],
 ];
+
+export const cartRows = (lines) => [
+  ...lines.map(({ product, quantity }) => [
+    btn('➖', `k:m:${product.id}`),
+    btn(`${product.name} × ${quantity}`, `p:${product.id}`),
+    btn('➕', `k:p:${product.id}`),
+  ]),
+  [btn('✅ Buyurtma berish', 'k:go')],
+  [btn('🎮 Yana tanlash', 'c'), btn('🗑 Tozalash', 'k:x')],
+  [mainMenuButton()],
+];
+
+export const emptyCartRows = () => [[btn('🎮 Donat xizmatlari', 'c')], [mainMenuButton()]];
 
 export const orderInputRows = (ownUsername) => [
   ...(ownUsername ? [[btn(`👤 O‘zimga: @${ownUsername}`, 'f:me')]] : []),

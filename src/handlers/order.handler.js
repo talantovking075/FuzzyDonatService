@@ -1,31 +1,46 @@
 import { randomBytes } from 'node:crypto';
 import { CUSTOMER_FIELDS, parseCustomerField } from '../config/customerFields.js';
+import { PAYMENT_STATUS } from '../config/constants.js';
 import { orderConfirmRows, orderInputRows } from '../keyboards/product.keyboard.js';
 import { orderStatusRows } from '../keyboards/user.keyboard.js';
-import { buildCustomerInfo, createOrder, findByIdempotencyKey } from '../services/order.service.js';
-import { getPurchasable } from '../services/product.service.js';
+import { clearCart, getCart } from '../services/cart.service.js';
+import {
+  buildCustomerInfo,
+  createOrder,
+  findByIdempotencyKey,
+  getOrderLines,
+  offerOf,
+  requiredFieldsOf,
+  toOrderItems,
+  totalOf,
+} from '../services/order.service.js';
+import { getPaymentProvider } from '../services/payment/index.js';
 import { AppError } from '../utils/AppError.js';
 import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
-import { formatPrice } from '../utils/formatPrice.js';
 import { render } from '../utils/telegram.js';
-import { customerOrderText, orderSummary } from '../utils/views.js';
+import { customerOrderText, itemsSummary, orderSummary } from '../utils/views.js';
+import { showPayment } from './payment.handler.js';
 import { showMainMenu } from './start.handler.js';
 
-const FLOW = 'order';
+const FLOW = 'checkout';
 
-export function registerOrderHandlers(bot, { flows, notifier, paymentProvider }) {
+export function registerOrderHandlers(bot, { flows, notifier }) {
   /** Asks for the next missing answer, or shows the confirmation once everything is known. */
   async function showNextStep(ctx, draft, notice = '') {
-    const { product, game } = await getPurchasable(draft.productId);
-    const missing = product.requiredFields.find((key) => !draft.answers[key]);
+    const lines = await getOrderLines(draft.items);
+    const items = toOrderItems(lines);
+    const total = totalOf(items);
+    const requiredFields = requiredFieldsOf(lines);
+    const missing = requiredFields.find((key) => !draft.answers[key]);
     if (missing) {
       const field = CUSTOMER_FIELDS[missing];
       Object.assign(draft, { step: 'input', field: missing });
       await render(
         ctx,
-        `🛒 <b>${escapeHTML(game.name)} — ${escapeHTML(product.name)}</b>
-💰 ${formatPrice(product.price)}
+        `🛒 <b>Buyurtma</b>
+
+${itemsSummary(items, total)}
 
 ${field.prompt}
 Namuna: <code>${escapeHTML(field.example)}</code>
@@ -35,17 +50,12 @@ Namuna: <code>${escapeHTML(field.example)}</code>
       );
       return;
     }
-    Object.assign(draft, { step: 'confirm', shownPrice: product.price });
-    const summary = orderSummary({
-      gameName: game.name,
-      productName: product.name,
-      amount: product.amount,
-      price: product.price,
-      customerInfo: buildCustomerInfo(product.requiredFields, draft.answers),
-    });
+    Object.assign(draft, { step: 'confirm', shownOffer: offerOf(lines) });
+    const summary = orderSummary({ items, total, customerInfo: buildCustomerInfo(requiredFields, draft.answers) });
+    const { customerNotice } = await getPaymentProvider();
     await render(
       ctx,
-      `${notice}📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${paymentProvider.customerNotice}\n\nMa’lumotlar to‘g‘riligini tekshiring.`,
+      `${notice}📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${customerNotice}\n\nMa’lumotlar to‘g‘riligini tekshiring.`,
       orderConfirmRows(draft.token),
     );
   }
@@ -55,11 +65,16 @@ Namuna: <code>${escapeHTML(field.example)}</code>
     await showNextStep(ctx, draft);
   }
 
-  const showOrder = (ctx, order, title) =>
-    render(ctx, `${title}\n\n${customerOrderText(order, paymentProvider)}`, orderStatusRows(order));
+  const showOrder = (ctx, order, title) => render(ctx, `${title}\n\n${customerOrderText(order)}`, orderStatusRows(order));
 
-  bot.action(/^b:([a-f\d]{24})$/, async (ctx) => {
-    const draft = { token: randomBytes(8).toString('hex'), productId: ctx.match[1], answers: {} };
+  bot.action('k:go', async (ctx) => {
+    const { lines } = await getCart(ctx.from.id);
+    if (lines.length === 0) throw new AppError('Savat bo‘sh. Avval mahsulot tanlang.');
+    const draft = {
+      token: randomBytes(8).toString('hex'),
+      items: lines.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+      answers: {},
+    };
     await showNextStep(ctx, draft);
     setConversation(ctx, FLOW, draft);
   });
@@ -92,34 +107,40 @@ Namuna: <code>${escapeHTML(field.example)}</code>
     const token = ctx.match[1];
     const draft = getConversation(ctx, FLOW);
     if (draft?.token !== token || draft.step !== 'confirm') {
-      // A second tap on a confirmation that already went through simply shows the order.
+      // A second tap on a confirmation that already went through simply shows the order again.
       const existing = await findByIdempotencyKey(ctx.user._id, token);
       if (!existing) throw new AppError('Bu buyurtma muddati tugagan. Qaytadan boshlang.');
+      if (existing.paymentStatus === PAYMENT_STATUS.AWAITING && getConversation(ctx, 'payment')) return;
       await showOrder(ctx, existing, 'ℹ️ Bu buyurtma avval qabul qilingan.');
       return;
     }
 
-    const result = await createOrder({
+    const { order, created, changed } = await createOrder({
       user: ctx.user,
-      productId: draft.productId,
-      shownPrice: draft.shownPrice,
+      items: draft.items,
+      shownOffer: draft.shownOffer,
       answers: draft.answers,
       idempotencyKey: token,
-      paymentProvider,
+      paymentProvider: await getPaymentProvider(),
     });
-    if (result.priceChanged) {
+    if (changed) {
       await showNextStep(ctx, draft, '⚠️ <b>Narx o‘zgardi!</b> Yangi narxni tekshiring.\n\n');
       return;
     }
     endConversation(ctx);
-    if (result.created) await notifier.newOrder(result.order, ctx.user);
-    await showOrder(ctx, result.order, '✅ <b>Buyurtmangiz qabul qilindi!</b>\nHolat o‘zgarganda xabar beramiz.');
+    await clearCart(ctx.from.id);
+    if (order.paymentStatus === PAYMENT_STATUS.AWAITING) {
+      await showPayment(ctx, order, '✅ <b>Buyurtma yaratildi.</b>\n\n');
+      return;
+    }
+    if (created) await notifier.newOrder(order, ctx.user);
+    await showOrder(ctx, order, '✅ <b>Buyurtmangiz qabul qilindi!</b>\nHolat o‘zgarganda xabar beramiz.');
   });
 
   bot.action('f:x', async (ctx) => {
     if (getConversation(ctx, FLOW)) {
       endConversation(ctx);
-      await ctx.answerCbQuery('❌ Bekor qilindi');
+      await ctx.answerCbQuery('❌ Bekor qilindi. Mahsulotlar savatda qoldi.');
     }
     await showMainMenu(ctx);
   });

@@ -6,6 +6,8 @@ export const PRODUCTS_PER_PAGE = 10;
 
 /** A customer cannot have more unfinished orders than this at once. */
 export const MAX_OPEN_ORDERS = 10;
+/** Different products per cart and pieces per product. */
+export const CART_LIMITS = { products: 10, quantity: 20 };
 export const MAX_PRICE = 1_000_000_000;
 
 /** Unfinished conversations (order drafts, admin forms) expire after this time. */
@@ -48,6 +50,7 @@ export const ORDER_TRANSITIONS = Object.freeze({
 export const PAYMENT_STATUS = Object.freeze({
   DEMO: 'demo',
   AWAITING: 'awaiting',
+  REVIEW: 'review',
   PAID: 'paid',
   FAILED: 'failed',
   REFUNDED: 'refunded',
@@ -56,8 +59,9 @@ export const PAYMENT_STATUS = Object.freeze({
 export const PAYMENT_STATUS_LABEL = Object.freeze({
   demo: '🧪 DEMO (to‘lov olinmagan)',
   awaiting: '⏳ To‘lov kutilmoqda',
-  paid: '💳 To‘langan',
-  failed: '⚠️ To‘lov amalga oshmadi',
+  review: '🧾 Chek tekshirilmoqda',
+  paid: '✅ To‘lov tasdiqlangan',
+  failed: '⚠️ To‘lov topilmadi',
   refunded: '↩️ Qaytarilgan',
 });
 

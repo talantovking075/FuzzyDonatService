@@ -26,6 +26,18 @@ export async function getPurchasable(id) {
   return { product, game };
 }
 
+/** Turns [{ productId, quantity }] into lines with the current product and category. Skips what is not sold now. */
+export async function resolveLines(items) {
+  const available = { deletedAt: null, isActive: true };
+  const products = await Product.find({ ...available, _id: { $in: items.map((item) => item.productId) } });
+  const games = await Game.find({ ...available, _id: { $in: products.map((product) => product.gameId) } });
+  return items.flatMap(({ productId, quantity }) => {
+    const product = products.find((entry) => entry.id === productId);
+    const game = product && games.find((entry) => entry.id === String(product.gameId));
+    return game ? [{ product, game, quantity }] : [];
+  });
+}
+
 export async function getProduct(id) {
   const product = await Product.findOne({ _id: id, deletedAt: null }).populate('gameId');
   if (!product) throw new AppError(NOT_FOUND);

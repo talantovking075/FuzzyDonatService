@@ -10,6 +10,16 @@ export function parseText(raw, { label = 'Matn', min = 1, max = 64 } = {}) {
   return value;
 }
 
+/** Up to a few lines of text, e.g. a card number and the holder's name. */
+export function parsePaymentDetails(raw) {
+  const lines = raw.normalize('NFC').split('\n').map((line) => line.trim()).filter(Boolean);
+  const value = lines.join('\n');
+  if (!/\d{4}/.test(value) || value.length < 8 || value.length > 300 || lines.length > 8) {
+    throw new AppError('Karta yoki hisob raqamini va egasining ismini yuboring (300 belgigacha, 8 qatorgacha).');
+  }
+  return value;
+}
+
 /** Accepts "16000", "16 000", "16,000" and "16.000". Rejects fractions and anything ambiguous. */
 export function parsePrice(raw) {
   const value = raw.trim().replace(/\s*(so[‘’'`ʻ]?m|uzs)$/i, '');

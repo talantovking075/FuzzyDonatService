@@ -3,11 +3,11 @@ import { orderStatusRows } from '../keyboards/user.keyboard.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
 import { adminOrderText, customerOrderText } from '../utils/views.js';
-import { listUnnotifiedOrders, markAdminNotified } from './order.service.js';
+import { findReusedProof, listUnnotifiedOrders, markAdminNotified } from './order.service.js';
 import { markBlocked } from './user.service.js';
 
 /** Messages the bot sends on its own. A delivery failure never breaks the action that caused it. */
-export function createNotificationService({ telegram, adminId, paymentProvider }) {
+export function createNotificationService({ telegram, adminId }) {
   async function send(chatId, text, rows) {
     try {
       await telegram.sendMessage(chatId, text, messageOptions(rows));
@@ -19,20 +19,38 @@ export function createNotificationService({ telegram, adminId, paymentProvider }
     }
   }
 
+  /** Sends the receipt on its own, because a caption is too short for a whole order. */
+  async function paymentProof(order) {
+    const { fileId, kind } = order.paymentProof;
+    const extra = { caption: `🧾 To‘lov cheki: ${order.orderNumber}` };
+    try {
+      if (kind === 'photo') await telegram.sendPhoto(adminId, fileId, extra);
+      else await telegram.sendDocument(adminId, fileId, extra);
+      return true;
+    } catch (error) {
+      logger.warn('Receipt was not delivered to the admin', { order: order.orderNumber, reason: error.message });
+      return false;
+    }
+  }
+
   async function newOrder(order, user) {
-    const sent = await send(adminId, `🔔 <b>YANGI BUYURTMA</b>\n\n${adminOrderText(order, user)}`, adminOrderRows(order));
-    if (sent) await markAdminNotified(order._id);
+    if (order.paymentProof && !(await paymentProof(order))) return;
+    const reused = await findReusedProof(order);
+    const warning = reused ? `\n\n🚨 <b>Diqqat:</b> aynan shu chek ${reused.orderNumber} buyurtmada ham yuborilgan!` : '';
+    const text = `🔔 <b>YANGI BUYURTMA</b>\n\n${adminOrderText(order, user)}${warning}`;
+    if (await send(adminId, text, adminOrderRows(order))) await markAdminNotified(order._id);
   }
 
   return {
     newOrder,
+    paymentProof,
     admin: (text, rows) => send(adminId, text, rows),
 
     /** Resolves to false if the customer could not be reached. */
     orderStatusChanged: (order) =>
       send(
         order.userId.telegramId,
-        `🔔 <b>Buyurtmangiz holati o‘zgardi</b>\n\n${customerOrderText(order, paymentProvider)}`,
+        `🔔 <b>Buyurtmangiz holati o‘zgardi</b>\n\n${customerOrderText(order)}`,
         orderStatusRows(order),
       ),
 

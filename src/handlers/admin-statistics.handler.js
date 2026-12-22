@@ -4,10 +4,9 @@ import { formatDate } from '../utils/formatDate.js';
 import { formatPrice } from '../utils/formatPrice.js';
 import { render } from '../utils/telegram.js';
 
-export function registerAdminStatisticsHandlers(bot, { env, paymentProvider }) {
+export function registerAdminStatisticsHandlers(bot, { env }) {
   bot.action('a:s', async (ctx) => {
     const stats = await getStatistics(env.ADMIN_TELEGRAM_ID);
-    const demo = paymentProvider.name === 'demo' ? '\n🧪 DEMO rejim: bu summa tasdiqlangan to‘lovlar emas.' : '';
     await render(
       ctx,
       `📊 <b>Statistika</b>
@@ -22,7 +21,8 @@ export function registerAdminStatisticsHandlers(bot, { env, paymentProvider }) {
 🎉 Bajarilgan: <b>${stats.completed}</b>
 ❌ Bekor qilingan: <b>${stats.cancelled}</b>
 
-💰 Bajarilgan buyurtmalar qiymati: <b>${formatPrice(stats.completedValue)}</b>${demo}
+💰 Bajarilgan buyurtmalar qiymati: <b>${formatPrice(stats.completedValue)}</b>
+💳 Shundan to‘lovi tasdiqlangan: <b>${formatPrice(stats.completedPaidValue)}</b>
 
 🕒 ${formatDate(new Date())}`,
       statisticsRows(),

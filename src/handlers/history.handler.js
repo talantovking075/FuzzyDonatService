@@ -3,7 +3,7 @@ import { getCustomerOrder, listCustomerOrders } from '../services/order.service.
 import { render } from '../utils/telegram.js';
 import { customerOrderText } from '../utils/views.js';
 
-export function registerHistoryHandlers(bot, { paymentProvider }) {
+export function registerHistoryHandlers(bot) {
   bot.action(/^h:(\d{1,5})$/, async (ctx) => {
     const orders = await listCustomerOrders(ctx.user._id, Number(ctx.match[1]));
     if (orders.total === 0) {
@@ -19,6 +19,6 @@ export function registerHistoryHandlers(bot, { paymentProvider }) {
 
   bot.action(/^o:([a-f\d]{24})$/, async (ctx) => {
     const order = await getCustomerOrder(ctx.user._id, ctx.match[1]);
-    await render(ctx, customerOrderText(order, paymentProvider), orderStatusRows(order));
+    await render(ctx, customerOrderText(order), orderStatusRows(order));
   });
 }

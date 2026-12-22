@@ -177,10 +177,23 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
     return button;
   };
 
+  const press = (label) => act([pressUpdate(find(label).callback_data)]);
+  const pressData = (data) => act([pressUpdate(data)]);
+  const sendMedia = (media) => act([{ message: { message_id: (sequence += 1), from, chat, date: 1, ...media } }]);
+
   return {
     id,
     from,
     chat,
+    sendMedia,
+    sendPhoto: (name) => sendMedia({ photo: [{ file_id: `small-${name}`, file_unique_id: 's' }, { file_id: name, file_unique_id: `unique-${name}` }] }),
+    /** Puts only this product into the cart and starts the checkout. */
+    async startOrder(productId) {
+      await pressData('k:x');
+      await pressData(`k:a:${productId}`);
+      await press('Savatga o‘tish');
+      await press('Buyurtma berish');
+    },
     last,
     messages,
     buttons,
@@ -189,8 +202,8 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
     pressUpdate,
     act,
     say: (text) => act([textUpdate(text)]),
-    press: (label) => act([pressUpdate(find(label).callback_data)]),
-    pressData: (data) => act([pressUpdate(data)]),
+    press,
+    pressData,
     /** The popup text of the last callback answer. */
     alert: () => telegram.calls.findLast((c) => c.method === 'answerCallbackQuery' && c.callback_query_id.startsWith(`${id}-`))?.text,
   };

@@ -26,7 +26,7 @@ if (!skip) {
   test('/start registers the user and shows the main menu', async () => {
     await buyer.say('/start');
     assert.match(buyer.last().text, /FUZZY PAY/);
-    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🎮 Donat xizmatlari', '📦 Mening buyurtmalarim', '📞 Admin bilan aloqa', 'ℹ️ Biz haqimizda']);
+    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🎮 Donat xizmatlari', '🧺 Savat', '📦 Mening buyurtmalarim', '📞 Admin bilan aloqa', 'ℹ️ Biz haqimizda']);
     const user = await db.collection('users').findOne({ telegramId: 1 });
     assert.equal(user.username, 'buyer_one');
     await buyer.press('Biz haqimizda');
@@ -60,6 +60,9 @@ if (!skip) {
     await buyer.press('PUBG Mobile');
     await buyer.press('60 UC — 13');
     assert.match(buyer.last().text, /13\u00A0000/);
+    await buyer.press('Savatga qo‘shish');
+    assert.match(buyer.last().text, /Savatda: <b>1 ta/);
+    await buyer.press('Savatga o‘tish');
     await buyer.press('Buyurtma berish');
     assert.match(buyer.last().text, /Player ID/);
     assert.match(buyer.last().text, /hech qachon yubormang/);
@@ -82,7 +85,9 @@ if (!skip) {
     assert.equal(order.orderNumber, 'FZ-000001');
     assert.equal(order.priceSnapshot, 13000);
     assert.equal(order.productNameSnapshot, '60 UC');
-    assert.equal(order.amountSnapshot, '60');
+    assert.equal(order.items.length, 1);
+    assert.deepEqual([order.items[0].productName, order.items[0].amount, order.items[0].price, order.items[0].quantity], ['60 UC', '60', 13000, 1]);
+    assert.equal(await db.collection('carts').countDocuments(), 0, 'the cart is empty after ordering');
     assert.equal(order.status, 'pending');
     assert.equal(order.paymentStatus, 'demo');
     assert.equal(order.adminNotified, true);
@@ -93,7 +98,7 @@ if (!skip) {
 
   test('a price change before confirmation is shown to the customer, never applied silently', async () => {
     const product = await db.collection('products').findOne({ seedKey: 'telegram-stars:100-stars' });
-    await buyer.pressData(`b:${product._id}`);
+    await buyer.startOrder(product._id);
     await buyer.press('O‘zimga: @buyer_one');
     assert.match(buyer.last().text, /28\u00A0000/);
     await db.collection('products').updateOne({ _id: product._id }, { $set: { price: 30000 } });
@@ -109,12 +114,12 @@ if (!skip) {
 
   test('inactive products and forged buttons are rejected', async () => {
     const product = await db.collection('products').findOne({ seedKey: 'steam:5-usd' });
-    await buyer.pressData(`b:${product._id}`);
+    await buyer.startOrder(product._id);
     await buyer.say('gaben');
     await db.collection('products').updateOne({ _id: product._id }, { $set: { isActive: false } });
     await buyer.press('Tasdiqlash');
     assert.match(buyer.alert(), /sotuvda yo‘q/);
-    for (const data of ['p:000000000000000000000000', 'g:000000000000000000000000:0', 'f:ok:0123456789abcdef', 'whatever', 'o:000000000000000000000000']) {
+    for (const data of ['p:000000000000000000000000', 'g:000000000000000000000000:0', 'f:ok:0123456789abcdef', 'k:a:000000000000000000000000', 'y:000000000000000000000000', 'X:000000000000000000000000', 'whatever', 'o:000000000000000000000000']) {
       await buyer.pressData(data);
       assert.ok(buyer.alert(), data);
     }
@@ -136,16 +141,16 @@ if (!skip) {
 
   test('leaving the form, /cancel and expiry end the conversation', async () => {
     const product = await db.collection('products').findOne({ seedKey: 'pubg-mobile:60-uc' });
-    await buyer.pressData(`b:${product._id}`);
+    await buyer.startOrder(product._id);
     await buyer.pressData('m');
     await buyer.say('5123456789');
     assert.match(buyer.last().text, /xush kelibsiz/);
 
-    await buyer.pressData(`b:${product._id}`);
+    await buyer.startOrder(product._id);
     await buyer.say('/cancel');
     assert.equal(await db.collection('sessions').countDocuments({ telegramId: 1 }), 0);
 
-    await buyer.pressData(`b:${product._id}`);
+    await buyer.startOrder(product._id);
     await db.collection('sessions').updateOne({ telegramId: 1 }, { $set: { expiresAt: new Date(0) } });
     const calls = await buyer.say('5123456789');
     assert.ok(calls.some((c) => /muddati tugagan/.test(c.text)));
@@ -156,7 +161,7 @@ if (!skip) {
     assert.match(buyer.last().text, /huquqi yo‘q/);
     const order = await db.collection('orders').findOne({ orderNumber: 'FZ-000001' });
     const before = buyer.messages().length;
-    for (const data of ['a', 'a:g', 'a:p', 'a:o', 'a:u:0', 'a:s', 'a:b', 'a:l:0', `a:o:s:${order._id}:confirmed`, `a:p:D:${order.productId}`, 'af:x']) {
+    for (const data of ['a', 'a:g', 'a:p', 'a:o', 'a:u:0', 'a:s', 'a:b', 'a:l:0', `a:o:s:${order._id}:confirmed`, `a:p:D:${order.items[0].productId}`, 'a:y', 'a:y:e', 'a:y:D', `a:o:r:${order._id}`, `a:o:n:${order._id}`, 'af:x']) {
       await buyer.pressData(data);
       assert.match(buyer.alert(), /Ruxsat yo‘q/, data);
     }
@@ -180,7 +185,7 @@ if (!skip) {
     await db.collection('orders').insertMany(
       Array.from({ length: 8 }, (_, i) => ({ ...template, orderNumber: `X-${i}`, idempotencyKey: `x${i}` })),
     );
-    await buyer.pressData(`b:${template.productId}`);
+    await buyer.startOrder(template.items[0].productId);
     await buyer.say('5123456789');
     await buyer.press('Tasdiqlash');
     assert.match(buyer.alert(), /yakunlanmagan/);

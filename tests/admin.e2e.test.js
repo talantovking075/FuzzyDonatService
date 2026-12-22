@@ -8,7 +8,7 @@ if (!skip) {
   const lastLog = () => db.collection('adminlogs').find().sort({ _id: -1 }).next();
 
   async function order(seedKey, answer) {
-    await buyer.pressData(`b:${(await product(seedKey))._id}`);
+    await buyer.startOrder((await product(seedKey))._id);
     await buyer.say(answer);
     await buyer.press('Tasdiqlash');
     return db.collection('orders').find().sort({ _id: -1 }).next();
@@ -39,7 +39,8 @@ if (!skip) {
     await admin.say('/admin');
     assert.match(admin.last().text, /ADMIN PANEL/);
     assert.match(admin.last().text, /69 ta mahsulot narxi tekshirilmagan/);
-    assert.equal(admin.buttons().length, 8);
+    assert.equal(admin.buttons().length, 9);
+    assert.match(admin.last().text, /DEMO rejim/);
   });
 
   test('price change: confirm, history, log, and old orders keep their price', async () => {
@@ -125,7 +126,7 @@ if (!skip) {
     assert.match(text, /Bajarilgan: <b>1</);
     assert.match(text, /Bekor qilingan: <b>1</);
     assert.match(text, /qiymati: <b>13\u00A0000/);
-    assert.match(text, /DEMO/);
+    assert.match(text, /to‘lovi tasdiqlangan: <b>0/, 'demo orders are not payments');
   });
 
   test('games: add, edit, disable, delete; the customer catalog follows', async () => {
@@ -160,7 +161,7 @@ if (!skip) {
     await buyer.press('100/110 Diamonds');
 
     await admin.pressData(`a:g:off:${game._id}`);
-    await buyer.press('Buyurtma berish');
+    await buyer.press('Savatga qo‘shish');
     assert.match(buyer.alert(), /sotuvda yo‘q/);
     await admin.pressData(`a:g:on:${game._id}`);
     await admin.press('🗑 O‘chirish');

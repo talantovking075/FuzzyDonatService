@@ -1,4 +1,5 @@
-import { ORDER_STATUS_LABEL, PAYMENT_STATUS, PAYMENT_STATUS_LABEL } from '../config/constants.js';
+import { ORDER_STATUS, ORDER_STATUS_LABEL, PAYMENT_STATUS, PAYMENT_STATUS_LABEL } from '../config/constants.js';
+import { demoProvider } from '../services/payment/demo.provider.js';
 import { escapeHTML } from './escapeHTML.js';
 import { formatDate } from './formatDate.js';
 import { formatPrice } from './formatPrice.js';
@@ -8,23 +9,36 @@ import { formatPrice } from './formatPrice.js';
 const customerInfoLines = (customerInfo) =>
   customerInfo.map(({ label, value }) => `👤 ${escapeHTML(label)}: <code>${escapeHTML(value)}</code>`).join('\n');
 
-export const orderSummary = ({ gameName, productName, amount, price, customerInfo }) =>
-  [
-    `🎮 Kategoriya: <b>${escapeHTML(gameName)}</b>`,
-    `📦 Mahsulot: <b>${escapeHTML(productName)}</b>`,
-    `🔢 Miqdor: <b>${escapeHTML(amount)}</b>`,
-    `💰 Narx: <b>${formatPrice(price)}</b>`,
-    customerInfoLines(customerInfo),
-  ].join('\n');
+// Most names already contain the amount ("60 UC"), and passes have the amount "1".
+const amountLabel = ({ productName, amount }) => (amount === '1' || productName.includes(amount) ? '' : ` (${escapeHTML(amount)})`);
+
+const itemLine = ({ gameName, productName, amount, price, quantity }) =>
+  `• ${escapeHTML(gameName)} — <b>${escapeHTML(productName)}</b>${amountLabel({ productName, amount })}${
+    quantity > 1 ? ` × ${quantity} = ${formatPrice(price * quantity)}` : ` = ${formatPrice(price)}`
+  }`;
+
+export const itemsSummary = (items, total) => `${items.map(itemLine).join('\n')}\n\n💰 Jami: <b>${formatPrice(total)}</b>`;
+
+export const orderSummary = ({ items, total, customerInfo }) => `${itemsSummary(items, total)}\n${customerInfoLines(customerInfo)}`;
 
 const snapshotSummary = (order) =>
   orderSummary({
-    gameName: order.gameNameSnapshot,
-    productName: order.productNameSnapshot,
-    amount: order.amountSnapshot,
-    price: order.priceSnapshot,
+    items:
+      order.items.length > 0
+        ? order.items
+        : [{ gameName: order.gameNameSnapshot, productName: order.productNameSnapshot, amount: order.amountSnapshot, price: order.priceSnapshot, quantity: 1 }],
+    total: order.priceSnapshot,
     customerInfo: order.customerInfo,
   });
+
+/** Emoji for order lists: unfinished payments stand out from orders that wait for the admin. */
+export function orderEmoji({ status, paymentStatus }) {
+  if (status === ORDER_STATUS.PENDING) {
+    if (paymentStatus === PAYMENT_STATUS.REVIEW) return '🧾';
+    if (paymentStatus !== PAYMENT_STATUS.DEMO) return '💳';
+  }
+  return ORDER_STATUS_LABEL[status].split(' ')[0];
+}
 
 const orderFooter = (order) =>
   [
@@ -33,9 +47,22 @@ const orderFooter = (order) =>
     `🕒 Sana: ${formatDate(order.createdAt)}`,
   ].join('\n');
 
-export function customerOrderText(order, paymentProvider) {
-  const notice = order.paymentStatus === PAYMENT_STATUS.DEMO ? `\n\n${paymentProvider.customerNotice}` : '';
-  return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n${orderFooter(order)}${notice}`;
+const isMoneyInvolved = ({ paymentStatus }) => [PAYMENT_STATUS.REVIEW, PAYMENT_STATUS.PAID].includes(paymentStatus);
+
+function customerHint(order) {
+  if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? '↩️ To‘lovni qaytarish bo‘yicha adminga yozing.' : '';
+  if (order.paymentStatus === PAYMENT_STATUS.DEMO) return demoProvider.customerNotice;
+  if (order.status !== ORDER_STATUS.PENDING) return '';
+  return {
+    [PAYMENT_STATUS.AWAITING]: '👉 To‘lovni amalga oshirib, chek rasmini yuboring.',
+    [PAYMENT_STATUS.REVIEW]: 'Admin to‘lovni tekshirmoqda. Natija haqida xabar beramiz.',
+    [PAYMENT_STATUS.FAILED]: '👉 Admin to‘lovni topa olmadi. To‘lovni tekshirib, to‘g‘ri chekni yuboring yoki adminga yozing.',
+  }[order.paymentStatus];
+}
+
+export function customerOrderText(order) {
+  const hint = customerHint(order);
+  return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n${orderFooter(order)}${hint ? `\n\n${hint}` : ''}`;
 }
 
 export const userLink = (user) =>
@@ -45,7 +72,13 @@ export function adminOrderText(order, user) {
   const buyer = user
     ? `${userLink(user)}${user.username ? ` (@${escapeHTML(user.username)})` : ''}\n🆔 <code>${user.telegramId}</code>`
     : 'noma’lum';
-  return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n🙋 Mijoz: ${buyer}\n\n${orderFooter(order)}`;
+  let hint = '';
+  if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
+    hint = '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
+  } else if (order.status === ORDER_STATUS.CANCELLED && isMoneyInvolved(order)) {
+    hint = '\n\n↩️ Mijoz pul o‘tkazgan bo‘lsa, uni o‘zingiz qaytaring.';
+  }
+  return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n🙋 Mijoz: ${buyer}\n\n${orderFooter(order)}${hint}`;
 }
 
 const BROADCAST_TITLE = {
