@@ -1,5 +1,10 @@
 import { ORDER_STATUS } from './constants.js';
 
+const sixDigits = (raw) => {
+  const code = raw.replace(/[\s-]/g, '');
+  return /^\d{6}$/.test(code) ? code : null;
+};
+
 /**
  * Login data some deliveries need. Unlike customerFields these values are encrypted, never appear in order
  * texts, logs or the session, expire on their own and are erased as soon as the order is finished.
@@ -11,9 +16,20 @@ export const SECRET_FIELDS = Object.freeze({
     // Asked when the order is placed, before the payment; the others only when the admin requests them.
     automatic: true,
     ttlMs: 3 * 24 * 60 * 60 * 1000,
-    prompt: 'Roblox akkauntingiz <b>parolini</b> yuboring.',
+    prompt:
+      'Roblox akkauntingiz <b>parolini</b> yuboring.\n\nℹ️ Roblox kirishda tasdiqlash kodi so‘rasa, admin uni shu bot orqali so‘raydi. Xabarlarni kuzatib turing.',
     error: 'Parol 6–100 ta belgidan iborat bo‘lishi kerak.',
     parse: (raw) => (/^[^\n]{6,100}$/.test(raw.trim()) ? raw.trim() : null),
+  },
+  roblox_code: {
+    label: 'Roblox kod',
+    neededWith: 'roblox_username',
+    automatic: false,
+    ttlMs: 15 * 60 * 1000,
+    prompt:
+      'Admin hozir akkauntingizga kiryapti. Emailingizga yoki autentifikator ilovangizga kelgan 6 xonali <b>Roblox tasdiqlash kodini</b> darhol yuboring. Kod tez eskiradi.',
+    error: 'Kod 6 ta raqamdan iborat bo‘lishi kerak, masalan: 123456',
+    parse: sixDigits,
   },
   supercell_code: {
     label: 'Supercell kod',
@@ -22,10 +38,7 @@ export const SECRET_FIELDS = Object.freeze({
     ttlMs: 30 * 60 * 1000,
     prompt: 'Emailingizga kelgan 6 xonali <b>Supercell ID kodini</b> darhol yuboring. Kod tez eskiradi.',
     error: 'Kod 6 ta raqamdan iborat bo‘lishi kerak, masalan: 123456',
-    parse: (raw) => {
-      const code = raw.replace(/[\s-]/g, '');
-      return /^\d{6}$/.test(code) ? code : null;
-    },
+    parse: sixDigits,
   },
 });
 

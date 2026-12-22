@@ -77,7 +77,7 @@ export function adminOrderText(order, user) {
     ? `${userLink(user)}${user.username ? ` (@${escapeHTML(user.username)})` : ''}\n🆔 <code>${user.telegramId}</code>`
     : 'noma’lum';
   let hint = acceptsSecrets(order)
-    ? secretKeysOf(order).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${hasSecret(order, key) ? '✅ keldi' : '— hali yo‘q'}`).join('')
+    ? secretKeysOf(order).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${hasSecret(order, key) ? '✅ keldi' : SECRET_FIELDS[key].automatic ? '— hali yo‘q' : 'kerak bo‘lsa so‘rang'}`).join('')
     : '';
   if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
     hint += '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';

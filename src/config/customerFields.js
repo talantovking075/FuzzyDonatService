@@ -30,7 +30,7 @@ export const CUSTOMER_FIELDS = Object.freeze({
   },
   supercell_email: {
     label: 'Supercell ID (Gmail)',
-    prompt: 'Brawl Stars akkauntingiz ulangan <b>Supercell ID email</b> (Gmail) manzilini yuboring.',
+    prompt: 'Brawl Stars akkauntingiz ulangan <b>Supercell ID email</b> (Gmail) manzilini yuboring.\n\nℹ️ Kirish kodi shu Gmail’ga keladi, admin uni kerakli paytda shu bot orqali so‘raydi. Gmail parolingiz kerak emas.',
     example: 'ism@gmail.com',
     parse: pattern(/^(?=.{6,100}$)[^\s@<>]+@[A-Za-z\d-]+(\.[A-Za-z\d-]+)*\.[A-Za-z]{2,}$/),
   },

@@ -92,7 +92,8 @@ the payment) and a Supercell ID code
   token makes stored values unreadable, the admin then asks the customer again;
 - the customer's message is deleted from the chat, the admin sees the value in a message that disappears after 2 minutes,
   and every view is logged (without the value);
-- a code expires after 30 minutes, a password after 3 days;
+- the admin can also request the Roblox login code (two-step verification) with a button;
+- a Supercell code expires after 30 minutes, a Roblox code after 15 minutes, a password after 3 days;
 - when an order is completed or cancelled, the login data **and** the account data (ID, username, email) are erased. A
   completed order also loses the reference to its receipt; only a fingerprint stays, to recognize a reused receipt.
 

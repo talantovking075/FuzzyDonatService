@@ -145,6 +145,15 @@ if (!skip) {
     await admin.press('Roblox parolni ko‘rish');
     assert.match(admin.last().text, /<code>\/S3cret &lt;&amp;&gt; parol<\/code>/);
     assert.equal((await orderBy('FZ-000001')).secretMessageIds.length, 1);
+    await admin.pressData(`a:o:q:${_id}:roblox_code`);
+    assert.match(buyer.last().text, /Roblox kod<\/b> kerak/);
+    await buyer.press('Roblox kodni kiritish');
+    assert.match(buyer.last().text, /tasdiqlash kodini/);
+    await buyer.say('654 321');
+    assert.match(admin.last().text, /Roblox kod keldi/);
+    await admin.press('ko‘rish');
+    assert.match(admin.last().text, /<code>654321<\/code>/);
+    assert.deepEqual((await orderBy('FZ-000001')).secrets.map((s) => s.key).sort(), ['roblox_code', 'roblox_password']);
     await admin.pressData(view);
     const calls = await admin.press('Ha: ');
     assert.ok(calls.some((c) => c.method === 'deleteMessage' && c.chat_id === ADMIN_ID), 'the shown password leaves the admin chat');
