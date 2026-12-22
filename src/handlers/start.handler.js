@@ -14,7 +14,7 @@ const welcomeText = (name) => `👋 <b>Xush kelibsiz${name ? `, ${escapeHTML(nam
 
 ⚡ Bir nechta mahsulotni bitta savatda buyurtma qiling
 ⚡ Buyurtma holatini botda kuzatib boring
-⚡ Akkaunt parolingiz hech qachon so‘ralmaydi
+⚡ Bot akkauntingiz parolini so‘ramaydi
 
 🛍 Pastdagi tugmani bosing va boshlang 👇`;
 
@@ -71,7 +71,7 @@ export function registerStartHandlers(bot, { env }) {
 
 Savol yoki muammo bo‘lsa, adminga yozing. Buyurtma bo‘yicha yozayotganda buyurtma raqamini ham yuboring (masalan, FZ-000001).${link}
 
-🔒 Admin hech qachon parol yoki tasdiqlash kodini so‘ramaydi.`,
+🔒 Parol yoki tasdiqlash kodlarini botga yozmang.`,
       supportRows(admin?.username),
     );
   });

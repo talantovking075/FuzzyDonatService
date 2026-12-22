@@ -28,6 +28,12 @@ export const CUSTOMER_FIELDS = Object.freeze({
       return /^[0289PYLQGRJCUV]{3,14}$/.test(tag) ? `#${tag}` : null;
     },
   },
+  supercell_email: {
+    label: 'Supercell ID (Gmail)',
+    prompt: 'Brawl Stars akkauntingiz ulangan <b>Supercell ID email</b> (Gmail) manzilini yuboring.',
+    example: 'ism@gmail.com',
+    parse: pattern(/^(?=.{6,100}$)[^\s@<>]+@[A-Za-z\d-]+(\.[A-Za-z\d-]+)*\.[A-Za-z]{2,}$/),
+  },
   standoff_player_id: {
     label: 'Standoff 2 ID',
     prompt: 'Standoff 2 <b>ID</b> raqamingizni yuboring (o‘yindagi profilingizda ko‘rsatilgan).',
@@ -69,7 +75,7 @@ export const CUSTOMER_FIELDS = Object.freeze({
     parse: (raw) => {
       const value = raw.trim().replace(/\s+/g, ' ');
       if (SECRET_WORDS.test(value)) {
-        throw new AppError('🔒 Parol yoki maxfiy kodlarni yubormang! Biz ularni hech qachon so‘ramaymiz.');
+        throw new AppError('🔒 Parol yoki maxfiy kodlarni bu yerga yozmang!');
       }
       return value.length >= 3 && value.length <= 200 ? value : null;
     },

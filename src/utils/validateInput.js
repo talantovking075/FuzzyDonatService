@@ -10,6 +10,13 @@ export function parseText(raw, { label = 'Matn', min = 1, max = 64 } = {}) {
   return value;
 }
 
+/** Text with paragraphs. Leaves room for a heading within Telegram's limit of 4096 characters. */
+export function parseLongText(raw) {
+  const value = raw.normalize('NFC').trim();
+  if (value.length < 10 || value.length > 3500) throw new AppError('Matn 10–3500 ta belgidan iborat bo‘lishi kerak.');
+  return value;
+}
+
 /** Up to a few lines of text, e.g. a card number and the holder's name. */
 export function parsePaymentDetails(raw) {
   const lines = raw.normalize('NFC').split('\n').map((line) => line.trim()).filter(Boolean);

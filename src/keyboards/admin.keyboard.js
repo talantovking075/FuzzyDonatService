@@ -7,7 +7,8 @@ export const adminMenuRows = () => [
   [btn('🎮 Kategoriyalar', 'a:g'), btn('📦 Mahsulotlar', 'a:p')],
   [btn('🛒 Buyurtmalar', 'a:o'), btn('👥 Mijozlar', 'a:u:0')],
   [btn('📊 Statistika', 'a:s'), btn('📢 Xabar tarqatish', 'a:b')],
-  [btn('💳 To‘lov ma’lumotlari', 'a:y'), btn('📜 Amallar tarixi', 'a:l:0')],
+  [btn('💳 To‘lov ma’lumotlari', 'a:y'), btn('📋 Qoidalar', 'a:r')],
+  [btn('📜 Amallar tarixi', 'a:l:0')],
   [btn('🔙 Asosiy menyu', 'm')],
 ];
 
@@ -56,6 +57,8 @@ export function adminOrderRows(order) {
     [btn('🔄 Yangilash', `a:o:v:${order.id}`), btn('🛒 Buyurtmalar', 'a:o')],
   ];
 }
+
+export const adminRulesRows = () => [[btn('✏️ O‘zgartirish', 'a:r:e')], adminBackRow()];
 
 export const paymentDetailsRows = (exists) => [
   [btn(exists ? '✏️ O‘zgartirish' : '➕ Kiritish', 'a:y:e'), ...(exists ? [btn('🗑 O‘chirish', 'a:y:d')] : [])],

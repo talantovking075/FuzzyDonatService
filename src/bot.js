@@ -10,6 +10,7 @@ import { registerHistoryHandlers } from './handlers/history.handler.js';
 import { registerOrderHandlers } from './handlers/order.handler.js';
 import { registerPaymentHandlers } from './handlers/payment.handler.js';
 import { registerProductHandlers } from './handlers/product.handler.js';
+import { registerAdminRulesHandlers, registerRulesHandlers } from './handlers/rules.handler.js';
 import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js';
 import { adminOnly, isAdmin } from './middlewares/admin.middleware.js';
 import { answerCallbacks, handleUnexpectedError, showAppErrors } from './middlewares/error.middleware.js';
@@ -43,12 +44,14 @@ export function createBot(env) {
   registerOrderHandlers(bot, deps);
   registerPaymentHandlers(bot, deps);
   registerHistoryHandlers(bot, deps);
+  registerRulesHandlers(bot);
   registerAdminHandlers(bot, deps);
   registerAdminGameHandlers(bot, deps);
   registerAdminProductHandlers(bot, deps);
   registerAdminOrderHandlers(bot, deps);
   registerAdminStatisticsHandlers(bot, deps);
   registerAdminPaymentHandlers(bot, deps);
+  registerAdminRulesHandlers(bot, deps);
 
   bot.action('noop', () => {});
   bot.on('callback_query', () => {

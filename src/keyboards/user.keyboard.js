@@ -11,7 +11,8 @@ export function mainMenuRows(botUsername) {
     [{ ...btn('🛍 Xaridni boshlash', 'c'), style: 'primary' }],
     [btn('👤 Profil', 'u'), btn('📦 Buyurtmalarim', 'h:0')],
     [btn('🧺 Savat', 'k'), { text: '🎁 Do‘stga ulashish', url: `https://t.me/share/url?${share.toString().replaceAll('+', '%20')}` }],
-    [btn('ℹ️ Biz haqimizda', 'i'), { ...btn('💬 Qo‘llab-quvvatlash', 's'), style: 'success' }],
+    [btn('📜 Qoidalar', 'r'), btn('ℹ️ Biz haqimizda', 'i')],
+    [{ ...btn('💬 Qo‘llab-quvvatlash', 's'), style: 'success' }],
   ];
 }
 

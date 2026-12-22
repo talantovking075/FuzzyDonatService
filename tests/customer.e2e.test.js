@@ -26,7 +26,7 @@ if (!skip) {
   test('/start registers the user and shows the main menu', async () => {
     await buyer.say('/start');
     assert.match(buyer.last().text, /FUZZY PAY/);
-    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🛍 Xaridni boshlash', '👤 Profil', '📦 Buyurtmalarim', '🧺 Savat', '🎁 Do‘stga ulashish', 'ℹ️ Biz haqimizda', '💬 Qo‘llab-quvvatlash']);
+    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🛍 Xaridni boshlash', '👤 Profil', '📦 Buyurtmalarim', '🧺 Savat', '🎁 Do‘stga ulashish', '📜 Qoidalar', 'ℹ️ Biz haqimizda', '💬 Qo‘llab-quvvatlash']);
     const user = await db.collection('users').findOne({ telegramId: 1 });
     assert.equal(user.username, 'buyer_one');
     assert.equal(buyer.last().method, 'sendPhoto');
@@ -35,6 +35,9 @@ if (!skip) {
     const share = new URL(buyer.buttons().find((b) => b.text.includes('ulashish')).url);
     assert.equal(share.searchParams.get('url'), 'https://t.me/fuzzy_pay_bot');
 
+    await buyer.press('Qoidalar');
+    assert.match(buyer.last().text, /O‘qishingiz shart[^]*qaytarilmaydi[^]*BLOK/);
+    await buyer.press('Asosiy menyu');
     const calls = await buyer.press('Profil');
     assert.match(buyer.last().text, /<code>1<\/code>[^]*Jami buyurtmalar: <b>0/);
     assert.deepEqual(calls.filter((c) => c.chat_id === 1).map((c) => c.method), ['sendMessage', 'deleteMessage'], 'text replaces the picture');
@@ -76,13 +79,16 @@ if (!skip) {
     await buyer.press('Savatga o‘tish');
     await buyer.press('Buyurtma berish');
     assert.match(buyer.last().text, /Player ID/);
-    assert.match(buyer.last().text, /hech qachon yubormang/);
+    assert.match(buyer.last().text, /kodini bu yerga yozmang/);
     await buyer.say('not an id');
     assert.match(buyer.last().text, /⚠️ Player ID noto‘g‘ri/);
     await buyer.say('5123456789');
     assert.match(buyer.last().text, /Buyurtmani tasdiqlang/);
     assert.match(buyer.last().text, /DEMO/);
-    await buyer.press('o‘zgartirish');
+    const confirmation = buyer.data('o‘zgartirish');
+    await buyer.press('Qoidalar');
+    assert.match(buyer.last().text, /O‘qishingiz shart/);
+    await buyer.pressData(confirmation);
     await buyer.say('5000000001');
     assert.match(buyer.last().text, /5000000001/);
 

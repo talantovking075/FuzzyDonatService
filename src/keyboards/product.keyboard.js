@@ -35,7 +35,7 @@ export const orderInputRows = (ownUsername) => [
 
 export const orderConfirmRows = (token) => [
   [btn('✅ Tasdiqlash', `f:ok:${token}`)],
-  [btn('✏️ Ma’lumotni o‘zgartirish', `f:edit:${token}`)],
+  [btn('📜 Qoidalar', 'f:r'), btn('✏️ Ma’lumotni o‘zgartirish', `f:edit:${token}`)],
   [btn('❌ Bekor qilish', 'f:x')],
 ];
 

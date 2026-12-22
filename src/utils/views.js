@@ -50,7 +50,7 @@ const orderFooter = (order) =>
 const isMoneyInvolved = ({ paymentStatus }) => [PAYMENT_STATUS.REVIEW, PAYMENT_STATUS.PAID].includes(paymentStatus);
 
 function customerHint(order) {
-  if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? '↩️ To‘lovni qaytarish bo‘yicha adminga yozing.' : '';
+  if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? '💬 To‘lovingiz bo‘yicha adminga yozing.' : '';
   if (order.paymentStatus === PAYMENT_STATUS.DEMO) return demoProvider.customerNotice;
   if (order.status !== ORDER_STATUS.PENDING) return '';
   return {

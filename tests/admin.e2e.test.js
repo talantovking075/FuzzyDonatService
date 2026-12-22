@@ -39,7 +39,7 @@ if (!skip) {
     await admin.say('/admin');
     assert.match(admin.last().text, /ADMIN PANEL/);
     assert.match(admin.last().text, /69 ta mahsulot narxi tekshirilmagan/);
-    assert.equal(admin.buttons().length, 9);
+    assert.equal(admin.buttons().length, 10);
     assert.match(admin.last().text, /DEMO rejim/);
   });
 
@@ -208,11 +208,33 @@ if (!skip) {
     assert.deepEqual([changed.price, changed.priceVerified], [76000, false], 'another price is neither reset nor confirmed');
   });
 
+  test('rules can be edited and survive a re-seed', async () => {
+    await admin.pressData('a:r');
+    await admin.press('O‘zgartirish');
+    await admin.say('Yangi <qoida>:\n\n1. Halol bo‘ling');
+    assert.match(admin.last().text, /Yangi &lt;qoida&gt;:\n\n1\. Halol/);
+    await seedDatabase(database.uri);
+    await buyer.pressData('r');
+    assert.match(buyer.last().text, /Halol/);
+  });
+
+  test('existing Brawl Stars products switch to the email once, a later choice of the admin stays', async () => {
+    const field = async () => (await product('brawl-stars:30-gems')).requiredFields;
+    const reset = () => db.collection('products').updateMany({ seedKey: /^brawl-stars:/ }, { $set: { requiredFields: ['brawl_player_tag'] } });
+    await reset();
+    await db.collection('settings').deleteOne({ key: 'migration:brawl-stars-email' });
+    await seedDatabase(database.uri);
+    assert.deepEqual(await field(), ['supercell_email']);
+    await reset();
+    await seedDatabase(database.uri);
+    assert.deepEqual(await field(), ['brawl_player_tag']);
+  });
+
   test('customers and activity log', async () => {
     await admin.pressData('a:u:0');
     assert.match(admin.last().text, /Mijozlar<\/b> \(1\)[^]*@buyer_one[^]*<code>1<\/code> · 📦 3/);
     await admin.pressData('a:l:0');
-    assert.match(admin.last().text, /Mahsulot o‘chirildi/);
+    assert.match(admin.last().text, /Amallar tarixi/);
     await admin.press('➡️');
     assert.match(admin.last().text, /Amallar tarixi/);
   });

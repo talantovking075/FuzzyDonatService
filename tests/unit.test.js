@@ -49,6 +49,7 @@ test('customer information', () => {
   const valid = [
     ['pubg_player_id', ' 5123456789 ', '5123456789'],
     ['brawl_player_tag', '2ppOlyq8', '#2PP0LYQ8'],
+    ['supercell_email', ' ism.familiya+1@gmail.com ', 'ism.familiya+1@gmail.com'],
     ['standoff_player_id', '12345678', '12345678'],
     ['roblox_username', '@Builder_2026', 'Builder_2026'],
     ['steam_account', 'gaben_1', 'gaben_1'],
@@ -62,6 +63,8 @@ test('customer information', () => {
     ['pubg_player_id', 'abc'],
     ['pubg_player_id', '123'],
     ['brawl_player_tag', '#ABC'],
+    ['supercell_email', 'gmail.com'],
+    ['supercell_email', 'a b@gmail.com'],
     ['roblox_username', '_x_'],
     ['steam_account', 'https://evil.com/id/x'],
     ['telegram_username', '@a b'],

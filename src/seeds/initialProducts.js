@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { loadEnv } from '../config/env.js';
 import { Game, Product, Setting } from '../models/index.js';
+import { RULES_KEY } from '../services/setting.service.js';
 import { logger } from '../utils/logger.js';
 import { slugify } from '../utils/slugify.js';
 
@@ -20,7 +21,7 @@ export const CATALOG = [
     name: 'Brawl Stars',
     emoji: '💎',
     description: 'Gems va Brawl Pass',
-    requiredFields: ['brawl_player_tag'],
+    requiredFields: ['supercell_email'],
     products: [
       ...packs('Gems', [[30, 16_000], [80, 38_000], [170, 70_000], [360, 140_000], [950, 350_000], [2000, 700_000]]),
       ...passes([['Brawl Pass', 65_000], ['Brawl Pass Plus', 95_000], ['Pro Pass', 170_000]]),
@@ -85,9 +86,33 @@ export const CATALOG = [
   },
 ];
 
+const RULES = `🟢 Pul hech qanday yo‘l bilan qaytarilmaydi.
+
+🟢 Shubhali ko‘ringan pullar uchun admin qo‘shimcha ma’lumot so‘rashi mumkin.
+
+🟢 Pul tashlab, chek tashlamasangiz, mahsulot u yoqda tursin, javob ham ololmaysiz.
+
+🟢 Pul tashlagandan keyin chekni darhol yuboring. Chekni 2 kundan keyin yuborsangiz, mahsulot berilmaydi.
+
+🟢 Bizni hech qanday feyk cheklar bilan alday olmaysiz. Buning oxiri — BLOK.
+
+🟢 Agar sizga adashib ko‘proq UC (yoki boshqa mahsulot) tashlab yuborilsa, keyingi to‘lovingizda o‘shaning puli olib qolinadi.
+
+⏺ Mahsulot tushgan bo‘lsa ham "tushmadi" deb shantaj qilsangiz, blok bo‘lasiz.`;
+
 const SETTINGS = {
+  [RULES_KEY]: RULES,
   about_text:
     'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘koni.\n\nBrawl Stars, PUBG Mobile, Standoff 2, Roblox, Steam, Telegram Stars va Telegram Premium xizmatlari bir joyda.',
+};
+
+/** Changes to existing catalogs. Each one runs once, so the admin can still choose something else later. */
+const MIGRATIONS = {
+  async 'migration:brawl-stars-email'() {
+    const [from, to] = [['brawl_player_tag'], ['supercell_email']];
+    await Product.updateMany({ seedKey: /^brawl-stars:/, requiredFields: from }, { $set: { requiredFields: to } });
+    await Game.updateOne({ slug: 'brawl-stars', defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
+  },
 };
 
 /** Adds only what is missing, so it never overwrites changes made by the admin and is safe to repeat. */
@@ -121,6 +146,11 @@ export async function seed() {
       { $set: { priceVerified: true } },
     );
     verified += confirmed.modifiedCount;
+  }
+  for (const [key, migrate] of Object.entries(MIGRATIONS)) {
+    if (await Setting.exists({ key })) continue;
+    await migrate();
+    await Setting.updateOne({ key }, { $set: { value: true } }, { upsert: true });
   }
   for (const [key, value] of Object.entries(SETTINGS)) {
     await Setting.updateOne({ key }, { $setOnInsert: { value } }, { upsert: true });

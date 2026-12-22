@@ -45,7 +45,7 @@ ${itemsSummary(items, total)}
 ${field.prompt}
 Namuna: <code>${escapeHTML(field.example)}</code>
 
-🔒 Parol, tiklash kodi yoki SMS-kodni hech qachon yubormang!`,
+🔒 Parol yoki tasdiqlash kodini bu yerga yozmang!`,
         orderInputRows(field.offerOwnUsername ? ctx.from.username : null),
       );
       return;
@@ -55,7 +55,7 @@ Namuna: <code>${escapeHTML(field.example)}</code>
     const { customerNotice } = await getPaymentProvider();
     await render(
       ctx,
-      `${notice}📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${customerNotice}\n\nMa’lumotlar to‘g‘riligini tekshiring.`,
+      `${notice}📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${customerNotice}\n\nMa’lumotlar to‘g‘riligini tekshiring. Tasdiqlash orqali 📜 <b>Qoidalar</b>ga rozilik bildirasiz.`,
       orderConfirmRows(draft.token),
     );
   }

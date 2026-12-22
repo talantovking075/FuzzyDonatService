@@ -2,6 +2,8 @@ import { Setting } from '../models/index.js';
 import { withTransaction } from '../utils/database.js';
 import { logAdminAction } from './admin-log.service.js';
 
+export const RULES_KEY = 'rules_text';
+
 export async function getSetting(key, fallback = null) {
   const setting = await Setting.findOne({ key });
   return setting?.value ?? fallback;

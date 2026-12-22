@@ -1,3 +1,4 @@
+import { RECEIPT_MAX_AGE_MS } from '../config/constants.js';
 import { adminOrderRows } from '../keyboards/admin.keyboard.js';
 import { orderStatusRows } from '../keyboards/user.keyboard.js';
 import { logger } from '../utils/logger.js';
@@ -36,7 +37,10 @@ export function createNotificationService({ telegram, adminId }) {
   async function newOrder(order, user) {
     if (order.paymentProof && !(await paymentProof(order))) return;
     const reused = await findReusedProof(order);
-    const warning = reused ? `\n\n🚨 <b>Diqqat:</b> aynan shu chek ${reused.orderNumber} buyurtmada ham yuborilgan!` : '';
+    let warning = reused ? `\n\n🚨 <b>Diqqat:</b> aynan shu chek ${reused.orderNumber} buyurtmada ham yuborilgan!` : '';
+    if (order.paymentProof?.submittedAt - order.createdAt > RECEIPT_MAX_AGE_MS) {
+      warning += '\n\n⏰ <b>Diqqat:</b> chek buyurtmadan 2 kundan ko‘p vaqt o‘tib yuborildi.';
+    }
     const text = `🔔 <b>YANGI BUYURTMA</b>\n\n${adminOrderText(order, user)}${warning}`;
     if (await send(adminId, text, adminOrderRows(order))) await markAdminNotified(order._id);
   }

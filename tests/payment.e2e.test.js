@@ -134,8 +134,9 @@ if (!skip) {
     await buyer.sendPhoto('receipt-1b');
     assert.equal((await orderBy('FZ-000002')).paymentStatus, 'review');
     await order('roblox:40-robux', 'Builder_2026');
+    await db.collection('orders').updateOne({ orderNumber: 'FZ-000003' }, { $set: { createdAt: new Date(Date.now() - 3 * 86_400_000) } });
     await buyer.sendPhoto('receipt-1b');
-    assert.match(admin.last().text, /🚨[^]*FZ-000002/);
+    assert.match(admin.last().text, /🚨[^]*FZ-000002[^]*⏰/);
   });
 
   test('with several unpaid orders the customer picks one; unpaid orders can be cancelled', async () => {
