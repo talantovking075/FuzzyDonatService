@@ -17,6 +17,15 @@ export const loadUser = async (ctx, next) => {
   return next();
 };
 
+/** Banned customers cannot do anything in the bot, but they learn why and whom to write to. */
+export const rejectBanned = (adminId) => async (ctx, next) => {
+  if (!ctx.user.bannedAt || ctx.from.id === adminId) return next();
+  if (ctx.callbackQuery) return ctx.answerCbQuery('🚫 Siz bloklangansiz. Sababini admindan so‘rang.', { show_alert: true });
+  return ctx.reply(`🚫 <b>Siz bloklangansiz</b> va botdan foydalana olmaysiz.\n\nXato deb hisoblasangiz, <a href="tg://user?id=${adminId}">adminga</a> yozing.`, {
+    parse_mode: 'HTML',
+  });
+};
+
 /** Drops updates from a user who floods the bot; warns once per window. */
 export function rateLimit(adminId, { max, windowMs } = RATE_LIMIT) {
   const windows = new Map();

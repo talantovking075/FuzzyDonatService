@@ -7,6 +7,8 @@ const userSchema = new mongoose.Schema(
     firstName: { type: String, default: '', maxlength: 256 },
     // True while the user has blocked the bot, so broadcasts can skip them.
     isBlocked: { type: Boolean, default: false },
+    // Set while the admin does not let the customer use the shop.
+    bannedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

@@ -59,6 +59,7 @@ export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
 
   bot.action(/^a:o:q:([a-f\d]{24}):(\w+)$/, async (ctx) => {
     const [, id, key] = ctx.match;
+    if ((await getOrder(id)).userId?.bannedAt) throw new AppError('Mijoz bloklangan, u javob bera olmaydi. Avval blokdan chiqaring.');
     const reached = await notifier.secretRequested(await secrets.reset(id, key), key);
     if (!reached) throw new AppError('Mijozga xabar yetib bormadi: u botni bloklagan bo‘lishi mumkin.');
     await ctx.answerCbQuery('📩 Mijozdan so‘raldi. Kelganda xabar beraman.');

@@ -178,7 +178,7 @@ if (!skip) {
     assert.match(buyer.last().text, /huquqi yo‘q/);
     const order = await db.collection('orders').findOne({ orderNumber: 'FZ-000001' });
     const before = buyer.messages().length;
-    for (const data of ['a', 'a:g', 'a:p', 'a:o', 'a:u:0', 'a:s', 'a:b', 'a:l:0', `a:o:s:${order._id}:confirmed`, `a:p:D:${order.items[0].productId}`, 'a:y', 'a:y:e', 'a:y:D', `a:o:r:${order._id}`, `a:o:n:${order._id}`, 'af:x']) {
+    for (const data of ['a', 'a:g', 'a:p', 'a:o', 'a:u:0', `a:c:B:${order.userId}`, 'a:s', 'a:b', 'a:l:0', `a:o:s:${order._id}:confirmed`, `a:p:D:${order.items[0].productId}`, 'a:y', 'a:y:e', 'a:y:D', `a:o:r:${order._id}`, `a:o:n:${order._id}`, 'af:x']) {
       await buyer.pressData(data);
       assert.match(buyer.alert(), /Ruxsat yo‘q/, data);
     }

@@ -12,7 +12,7 @@ import { markBlocked } from './user.service.js';
 const isSourceMissing = (error) => /message to copy not found|message can't be copied/i.test(error?.message ?? '');
 
 export function createBroadcastService({ telegram, adminId, notifier }) {
-  const recipients = { telegramId: { $ne: adminId }, isBlocked: false };
+  const recipients = { telegramId: { $ne: adminId }, isBlocked: false, bannedAt: null };
   let stopping = false;
   let running = null;
   let pausedUntil = 0;

@@ -3,14 +3,12 @@ import { adminBackRow, adminMenuRows, adminPagedRows, broadcastConfirmRows, canc
 import { listAdminLogs } from '../services/admin-log.service.js';
 import { getPaymentDetails } from '../services/payment/index.js';
 import { countUnverified } from '../services/product.service.js';
-import { listCustomers } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
 import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { formatDate } from '../utils/formatDate.js';
 import { logger } from '../utils/logger.js';
 import { render } from '../utils/telegram.js';
-import { userLink } from '../utils/views.js';
 
 const BROADCAST_FLOW = 'admin:broadcast';
 
@@ -26,6 +24,8 @@ const ACTION_LABEL = {
   'order.status': '🛒 Buyurtma holati o‘zgardi',
   'order.payment': '⚠️ To‘lov rad etildi',
   'order.secret_view': '🔑 Login ma’lumoti ko‘rildi',
+  'user.ban': '🚫 Mijoz bloklandi',
+  'user.unban': '✅ Mijoz blokdan chiqarildi',
   'setting.update': '⚙️ Sozlama o‘zgartirildi',
   'broadcast.start': '📢 Tarqatma boshlandi',
   'broadcast.completed': '📢 Tarqatma yakunlandi',
@@ -73,22 +73,6 @@ export function registerAdminHandlers(bot, { env, flows, broadcaster }) {
     if (ctx.session) await ctx.answerCbQuery('❌ Bekor qilindi');
     endConversation(ctx);
     await showAdminMenu(ctx);
-  });
-
-  bot.action(/^a:u:(\d{1,5})$/, async (ctx) => {
-    const customers = await listCustomers(adminId, Number(ctx.match[1]));
-    const list = customers.items
-      .map(
-        ({ user, orderCount }) =>
-          `${userLink(user)}${user.username ? ` · @${escapeHTML(user.username)}` : ''}${user.isBlocked ? ' · 🚫' : ''}
-🆔 <code>${user.telegramId}</code> · 📦 ${orderCount} · 📅 ${formatDate(user.createdAt)}`,
-      )
-      .join('\n\n');
-    await render(
-      ctx,
-      `👥 <b>Mijozlar</b> (${customers.total})\n\n${list || 'Hozircha mijozlar yo‘q.'}`,
-      adminPagedRows('a:u', customers),
-    );
   });
 
   bot.action(/^a:l:(\d{1,5})$/, async (ctx) => {

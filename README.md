@@ -64,6 +64,8 @@ the bot locally with the production token.
 - The seeded prices were checked by the project owner on 2026-12-22. Prices that nobody checked are marked ⚠️ in
   `/admin` → 📦 Mahsulotlar, where the admin can confirm or change them.
 - The standalone Standoff 2 **Battle Pass** is not in the catalog, because its price is not confirmed. Add it in the admin panel.
+- A customer can be banned from an order or in `/admin` → 👥 Mijozlar (`User.bannedAt`; `isBlocked` means that the
+  customer stopped the bot). Their open orders stay and have to be settled by the admin.
 - The rules (📜 Qoidalar) are edited in `/admin` → 📋 Qoidalar.
 - The "Biz haqimizda" text is the `about_text` value in the `settings` collection.
 

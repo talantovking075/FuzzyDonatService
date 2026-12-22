@@ -243,6 +243,57 @@ if (!skip) {
     assert.deepEqual(await field(), ['brawl_player_tag']);
   });
 
+  test('a customer can be banned from an order and unbanned from the customer list', async () => {
+    const order = await db.collection('orders').findOne({}, { sort: { createdAt: 1 } });
+    const user = () => db.collection('users').findOne({ telegramId: buyer.id });
+    const orders = await db.collection('orders').countDocuments();
+    await admin.pressData(`a:o:v:${order._id}`);
+    await admin.press('Mijozni bloklash');
+    assert.match(admin.last().text, /bloklansinmi/);
+    await admin.press('Yo‘q');
+    assert.match(admin.last().text, new RegExp(order.orderNumber));
+    assert.equal((await user()).bannedAt, null);
+    await admin.press('Mijozni bloklash');
+    const confirm = admin.data('Ha, bloklansin');
+    await admin.press('Ha, bloklansin');
+    assert.match(admin.last().text, /Mijoz bloklandi/);
+    await admin.pressData(confirm);
+    assert.match(admin.alert(), /allaqachon/);
+
+    const before = buyer.messages().length;
+    for (const data of ['m', 'c', 'k', 'k:go', `o:${order._id}`]) {
+      await buyer.pressData(data);
+      assert.match(buyer.alert(), /bloklangansiz/, data);
+    }
+    assert.equal(buyer.messages().length, before);
+    for (const text of ['/start', 'salom', '/admin']) {
+      await buyer.say(text);
+      assert.match(buyer.last().text, /bloklangansiz/, text);
+    }
+    await buyer.sendPhoto('banned');
+    assert.match(buyer.last().text, /bloklangansiz/);
+    assert.equal(await db.collection('orders').countDocuments(), orders);
+    await admin.pressData('a:b');
+    assert.match(admin.last().text, /Qabul qiluvchilar: <b>0</);
+    await admin.press('Bekor qilish');
+
+    await admin.pressData('a:u:0');
+    assert.match(admin.last().text, /🚫 bloklangan/);
+    await admin.press('Bloklanganlar (1)');
+    await admin.press(buyer.from.first_name);
+    await admin.press('Blokdan chiqarish');
+    assert.match(buyer.last().text, /blokdan chiqarildingiz/);
+    assert.equal((await user()).bannedAt, null);
+    await buyer.say('/start');
+    assert.match(buyer.last().text, /Xush kelibsiz/);
+
+    const self = await db.collection('users').findOne({ telegramId: ADMIN_ID });
+    await admin.pressData(`a:c:B:${self._id}`);
+    assert.match(admin.alert(), /bloklab bo‘lmaydi/);
+    const logs = await db.collection('adminlogs').find({ targetType: 'User' }).sort({ createdAt: 1 }).toArray();
+    assert.deepEqual(logs.map((log) => log.action), ['user.ban', 'user.unban']);
+  });
+
   test('customers and activity log', async () => {
     await admin.pressData('a:u:0');
     assert.match(admin.last().text, /Mijozlar<\/b> \(1\)[^]*@buyer_one[^]*<code>1<\/code> · 📦 3/);

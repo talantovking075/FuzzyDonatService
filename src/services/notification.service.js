@@ -62,6 +62,8 @@ export function createNotificationService({ telegram, adminId }) {
         secretRequestRows(order, key),
       ),
 
+    unbanned: (user) => send(user.telegramId, '✅ Siz blokdan chiqarildingiz. Botdan yana foydalanishingiz mumkin: /start'),
+
     orderStatusChanged: (order) =>
       send(
         order.userId.telegramId,

@@ -1,5 +1,6 @@
 import { createTelegraf } from './config/bot.js';
 import { registerAdminHandlers } from './handlers/admin.handler.js';
+import { registerAdminCustomerHandlers } from './handlers/admin-customer.handler.js';
 import { registerAdminGameHandlers } from './handlers/admin-game.handler.js';
 import { registerAdminOrderHandlers } from './handlers/admin-order.handler.js';
 import { registerAdminPaymentHandlers } from './handlers/admin-payment.handler.js';
@@ -16,7 +17,7 @@ import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js
 import { adminOnly, isAdmin } from './middlewares/admin.middleware.js';
 import { answerCallbacks, handleUnexpectedError, showAppErrors } from './middlewares/error.middleware.js';
 import { session } from './middlewares/session.middleware.js';
-import { loadUser, oneAtATime, privateChatsOnly, rateLimit, trackBlocking } from './middlewares/user.middleware.js';
+import { loadUser, oneAtATime, privateChatsOnly, rateLimit, rejectBanned, trackBlocking } from './middlewares/user.middleware.js';
 import { createBroadcastService } from './services/broadcast.service.js';
 import { createNotificationService } from './services/notification.service.js';
 import { createSecretService } from './services/secret.service.js';
@@ -35,7 +36,7 @@ export function createBot(env) {
   const deps = { env, flows, notifier, broadcaster, secrets };
 
   bot.catch(handleUnexpectedError);
-  bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, session, showAppErrors);
+  bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, rejectBanned(adminId), session, showAppErrors);
 
   // Every admin command and button passes this guard before any admin handler can see it.
   bot.command('admin', adminOnly(adminId));
@@ -50,6 +51,7 @@ export function createBot(env) {
   registerHistoryHandlers(bot, deps);
   registerRulesHandlers(bot);
   registerAdminHandlers(bot, deps);
+  registerAdminCustomerHandlers(bot, deps);
   registerAdminGameHandlers(bot, deps);
   registerAdminProductHandlers(bot, deps);
   registerAdminOrderHandlers(bot, deps);

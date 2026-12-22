@@ -60,6 +60,13 @@ const secretRows = (order) =>
       : [btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`)],
   );
 
+// userId is the customer or, right after the order was placed, only their ID.
+const banRow = ({ id, userId }) => {
+  if (!userId) return [];
+  const target = `${userId._id}:${id}`;
+  return [[userId.bannedAt ? btn('✅ Mijozni blokdan chiqarish', `a:c:U:${target}`) : btn('🚫 Mijozni bloklash', `a:c:b:${target}`)]];
+};
+
 /** Final statuses cannot be undone, so they ask for confirmation (a:o:c) instead of applying at once (a:o:s). */
 export function adminOrderRows(order) {
   const inReview = order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW;
@@ -70,9 +77,33 @@ export function adminOrderRows(order) {
     ...(isInWork(order) ? secretRows(order) : []),
     ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
     ...(order.paymentProof?.fileId ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
+    ...banRow(order),
     [btn('🔄 Yangilash', `a:o:v:${order.id}`), btn('🛒 Buyurtmalar', 'a:o')],
   ];
 }
+
+export const customerListRows = (result, { bannedOnly, banned }) => [
+  ...chunk(
+    result.items.map(({ user }) => btn(`${user.bannedAt ? '🚫' : '👤'} ${user.firstName || user.telegramId}`, `a:c:v:${user.id}`)),
+    2,
+  ),
+  ...pagerRow(bannedOnly ? 'a:u:b' : 'a:u', result),
+  [bannedOnly ? btn('👥 Barcha mijozlar', 'a:u:0') : btn(`🚫 Bloklanganlar (${banned})`, 'a:u:b:0')],
+  adminBackRow(),
+];
+
+export const customerRows = (user, orderId) => {
+  const target = orderId ? `${user.id}:${orderId}` : user.id;
+  return [
+    [user.bannedAt ? btn('✅ Blokdan chiqarish', `a:c:U:${target}`) : btn('🚫 Bloklash', `a:c:b:${target}`)],
+    [orderId ? btn('🛒 Buyurtmaga qaytish', `a:o:v:${orderId}`) : btn('👥 Mijozlar', 'a:u:0'), ...adminBackRow()],
+  ];
+};
+
+export const banConfirmRows = (user, orderId) =>
+  orderId
+    ? confirmRows('Ha, bloklansin', `a:c:B:${user.id}:${orderId}`, `a:o:v:${orderId}`)
+    : confirmRows('Ha, bloklansin', `a:c:B:${user.id}`, `a:c:v:${user.id}`);
 
 export const adminRulesRows = () => [[btn('✏️ O‘zgartirish', 'a:r:e')], adminBackRow()];
 
