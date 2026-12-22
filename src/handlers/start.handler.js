@@ -10,7 +10,16 @@ import { sendWelcomePhoto } from '../utils/welcomePhoto.js';
 
 const welcomeText = (name) => `👋 <b>Xush kelibsiz${name ? `, ${escapeHTML(name)}` : ''}!</b>
 
-<b>FUZZY PAY</b> — o‘yin donatlari, Telegram Stars, Premium va Steam xizmatlari do‘koni.
+<b>FUZZY PAY</b> — Donat Servis sizga o‘z xizmatlarini taqdim etadi!
+
+💎 Brawl Stars Gems
+💰 PUBG Mobile UC
+👾 Roblox Robux
+🔫 Standoff 2 Gold
+🎮 Steam
+⭐ Telegram Stars va Premium
+
+Arzon narxlar, sifatli va ishonchli xizmat.
 
 ⚡ Bir nechta mahsulotni bitta savatda buyurtma qiling
 ⚡ Buyurtma holatini botda kuzatib boring

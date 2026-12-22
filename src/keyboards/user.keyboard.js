@@ -17,6 +17,11 @@ export function mainMenuRows(botUsername) {
   ];
 }
 
+export const channelRows = (channels) => [
+  ...channels.map((channel) => [{ text: `📢 @${channel}`, url: `https://t.me/${channel}` }]),
+  [{ ...btn('✅ Obuna bo‘ldim', 'j'), style: 'success' }],
+];
+
 export const profileRows = () => [[btn('📦 Buyurtmalarim', 'h:0'), btn('🧺 Savat', 'k')], [mainMenuButton()]];
 
 export const backToMainRows = () => [[mainMenuButton()]];
