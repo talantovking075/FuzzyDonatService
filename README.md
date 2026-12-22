@@ -109,12 +109,6 @@ Providers live in `src/services/payment/`. Before adding an automatic one:
 - set `paymentStatus: 'paid'` only from such a verified callback;
 - keep the keys in environment variables.
 
-## Channels
-
-Customers are asked to join the channels in `src/config/channels.js` when they open the shop (`/start`, main menu, catalog).
-Open orders, receipts and codes are never held back. Telegram only tells the bot who joined where the bot is an
-**administrator** (no rights needed). For other channels the customer's word is enough; the start log names them.
-
 ## How it works
 
 ```

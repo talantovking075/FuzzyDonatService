@@ -1,4 +1,4 @@
-import { backToMainRows, mainMenuRows, profileRows, supportRows } from '../keyboards/user.keyboard.js';
+import { backToMainRows, channelRows, mainMenuRows, profileRows, supportRows } from '../keyboards/user.keyboard.js';
 import { getCustomerSummary } from '../services/order.service.js';
 import { getSetting } from '../services/setting.service.js';
 import { findByTelegramId } from '../services/user.service.js';
@@ -83,6 +83,10 @@ Savol yoki muammo bo‘lsa, adminga yozing. Buyurtma bo‘yicha yozayotganda buy
 🔒 Parol yoki kodni faqat buyurtma ichida, shu bot so‘raganda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, yubormang.`,
       supportRows(admin?.username),
     );
+  });
+
+  bot.action('j', async (ctx) => {
+    await render(ctx, '📢 <b>Kanallarimiz</b>\n\nYangiliklar va aksiyalarni o‘tkazib yubormaslik uchun obuna bo‘ling 👇', channelRows());
   });
 
   bot.action('i', async (ctx) => {

@@ -4,7 +4,6 @@ import { ALLOWED_UPDATES, publishCommands } from './config/bot.js';
 import { connectDatabase, disconnectDatabase, isDatabaseReady } from './config/database.js';
 import { loadEnv } from './config/env.js';
 import { seed } from './seeds/initialProducts.js';
-import { reportChannelAccess } from './services/channel.service.js';
 import { applyPaymentDetails } from './services/payment/index.js';
 import { createPollingLock } from './services/polling-lock.service.js';
 import { escapeHTML } from './utils/escapeHTML.js';
@@ -153,7 +152,7 @@ async function main() {
   });
 
   // Not essential for serving customers, so failures are only logged.
-  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders(), secrets.startCleanup(), reportChannelAccess(bot.telegram, bot.botInfo.id)];
+  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders(), secrets.startCleanup()];
   if (newPaymentDetails) {
     // A changed card must never go unnoticed.
     followUps.push(notifier.admin(`💳 <b>To‘lov ma’lumotlari server sozlamasi orqali o‘zgartirildi</b>\n\nMijozlar endi shu kartaga to‘laydi:\n<code>${escapeHTML(newPaymentDetails)}</code>\n\nTekshiring. O‘zgartirish: /admin → 💳 To‘lov ma’lumotlari.`));

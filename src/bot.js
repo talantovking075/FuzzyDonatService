@@ -7,7 +7,6 @@ import { registerAdminPaymentHandlers } from './handlers/admin-payment.handler.j
 import { registerAdminProductHandlers } from './handlers/admin-product.handler.js';
 import { registerAdminStatisticsHandlers } from './handlers/admin-statistics.handler.js';
 import { registerCatalogHandlers } from './handlers/catalog.handler.js';
-import { registerChannelHandlers } from './handlers/channel.handler.js';
 import { registerHistoryHandlers } from './handlers/history.handler.js';
 import { registerOrderHandlers } from './handlers/order.handler.js';
 import { registerPaymentHandlers } from './handlers/payment.handler.js';
@@ -43,7 +42,6 @@ export function createBot(env) {
   bot.command('admin', adminOnly(adminId));
   bot.action(/^af?(:|$)/, adminOnly(adminId));
 
-  registerChannelHandlers(bot, deps);
   registerStartHandlers(bot, deps);
   registerCatalogHandlers(bot, deps);
   registerProductHandlers(bot, deps);

@@ -1,3 +1,4 @@
+import { CHANNELS } from '../config/channels.js';
 import { missingSecret, SECRET_FIELDS } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
@@ -12,14 +13,15 @@ export function mainMenuRows(botUsername) {
     [{ ...btn('🛍 Xaridni boshlash', 'c'), style: 'primary' }],
     [btn('👤 Profil', 'u'), btn('📦 Buyurtmalarim', 'h:0')],
     [btn('🧺 Savat', 'k'), { text: '🎁 Do‘stga ulashish', url: `https://t.me/share/url?${share.toString().replaceAll('+', '%20')}` }],
+    [btn('📢 Kanallarimiz', 'j')],
     [btn('📜 Qoidalar', 'r'), btn('ℹ️ Biz haqimizda', 'i')],
     [{ ...btn('💬 Qo‘llab-quvvatlash', 's'), style: 'success' }],
   ];
 }
 
-export const channelRows = (channels) => [
-  ...channels.map((channel) => [{ text: `📢 @${channel}`, url: `https://t.me/${channel}` }]),
-  [{ ...btn('✅ Obuna bo‘ldim', 'j'), style: 'success' }],
+export const channelRows = () => [
+  ...CHANNELS.map((channel) => [{ text: `📢 @${channel}`, url: `https://t.me/${channel}` }]),
+  [mainMenuButton()],
 ];
 
 export const profileRows = () => [[btn('📦 Buyurtmalarim', 'h:0'), btn('🧺 Savat', 'k')], [mainMenuButton()]];

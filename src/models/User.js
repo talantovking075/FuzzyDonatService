@@ -9,8 +9,6 @@ const userSchema = new mongoose.Schema(
     isBlocked: { type: Boolean, default: false },
     // Set while the admin does not let the customer use the shop.
     bannedAt: { type: Date, default: null },
-    // When the customer said they joined the channels.
-    channelsConfirmedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

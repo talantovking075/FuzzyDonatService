@@ -72,7 +72,6 @@ export async function startFakeTelegram() {
   const calls = [];
   const problems = []; // Requests the real API would reject.
   const failures = []; // { method, chatId, times, body }
-  const left = new Set(); // "@channel:userId" of people who are not in a channel; everybody else is.
   let updates = [];
   let updateId = 1;
   let messageId = 100;
@@ -122,7 +121,6 @@ export async function startFakeTelegram() {
       return;
     }
     if (method === 'getMe') ok({ id: 100000, is_bot: true, first_name: 'FUZZY PAY', username: 'fuzzy_pay_bot' });
-    else if (method === 'getChatMember') ok({ status: params.user_id === 100000 ? 'administrator' : left.has(`${params.chat_id}:${params.user_id}`) ? 'left' : 'member' });
     else if (method === 'sendPhoto') ok({ message_id: (messageId += 1), chat: { id: params.chat_id }, date: 1, photo: [{ file_id: 'uploaded-photo' }] });
     else if (/^(sendMessage|editMessageText|copyMessage)$/.test(method)) {
       ok({ message_id: params.message_id && method !== 'copyMessage' ? params.message_id : (messageId += 1), chat: { id: params.chat_id }, date: 1 });
@@ -142,7 +140,6 @@ export async function startFakeTelegram() {
     url: `http://127.0.0.1:${server.address().port}`,
     calls,
     problems,
-    left,
     push,
     pollerCount: () => pollers.size,
     fail: (method, chatId, body, times = Infinity) => failures.push({ method, chatId, body, times }),
