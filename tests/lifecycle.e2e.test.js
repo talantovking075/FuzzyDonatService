@@ -73,11 +73,13 @@ test('unexpected Telegram errors do not stop the bot; the token never reaches th
   const app = await startServer({ telegram, uri });
   await app.ready();
   const person = createPerson(telegram, { id: 1 });
+  telegram.fail('sendPhoto', 1, { error_code: 400, description: 'Bad Request: PHOTO_INVALID' }, 2);
   telegram.fail('sendMessage', 1, { error_code: 400, description: `Bad Request: https://api/bot${TOKEN}/x` }, 1);
   await person.say('/start');
   assert.match(person.last().text, /Kutilmagan xatolik/);
   await person.say('/start');
-  assert.match(person.last().text, /xush kelibsiz/);
+  assert.match(person.last().text, /Xush kelibsiz/);
+  assert.equal(person.last().method, 'sendMessage', 'text is the fallback when the picture is refused');
   assert.match(app.output(), /\[BOT_TOKEN\]/);
   assert.ok(!app.output().includes(TOKEN));
   assert.equal(await app.stop(), 0);

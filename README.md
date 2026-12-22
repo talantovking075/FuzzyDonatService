@@ -99,6 +99,7 @@ src/
   keyboards/     inline keyboards; callback data prefixes are explained in common.keyboard.js
   middlewares/   admin guard, user registration, rate limit, conversation state, errors
   seeds/         initial catalog
+  assets/        welcome picture
 ```
 
 - **Orders** are created from current database values. If a price changed while the customer was ordering, they see the new
@@ -107,6 +108,7 @@ src/
 - **Duplicates** are impossible: each confirmation screen has a token with a unique index in `orders`.
 - **Statuses:** `pending → confirmed → processing → completed`; every unfinished order can be cancelled. Completed and
   cancelled are final.
+- **Welcome picture:** `src/assets/welcome.jpg`. Replace the file to change it (JPEG, under 10 MB).
 - **Conversations** are stored in MongoDB (`sessions`), survive restarts and expire after 30 minutes.
 - **Deleting** a category or product only hides it, so order history stays intact.
 - **Broadcasts** run in the background in batches. If a restart interrupts one, the admin gets a button to continue it.

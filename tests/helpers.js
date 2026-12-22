@@ -30,8 +30,24 @@ export async function waitFor(check, what, timeout = 20_000) {
   }
 }
 
+/** Calls with a file upload arrive as a form, all others as JSON. */
+async function readParams(type, raw) {
+  if (raw.length === 0) return {};
+  if (!type.startsWith('multipart/')) return JSON.parse(raw);
+  const form = await new Response(raw, { headers: { 'content-type': type } }).formData();
+  const params = {};
+  for (const [key, value] of form) {
+    if (key === 'chat_id') params[key] = Number(value);
+    else if (key === 'reply_markup') params[key] = JSON.parse(value);
+    else params[key] = typeof value === 'string' ? value : { uploadedBytes: value.size };
+  }
+  return params;
+}
+
 /** The checks of the real API that are easy to violate by accident. Returns an error description or null. */
-function findProblem({ text, parse_mode: mode, reply_markup: markup }) {
+function findProblem({ text: body, caption, parse_mode: mode, reply_markup: markup }) {
+  if (caption?.length > 1024) return 'message caption is too long';
+  const text = body ?? caption;
   if (text !== undefined && (text.length === 0 || text.length > 4096)) return 'message text is empty or too long';
   if (mode === 'HTML') {
     const open = [];
@@ -63,10 +79,11 @@ export async function startFakeTelegram() {
   const pollers = new Set();
 
   const server = http.createServer(async (req, res) => {
-    let raw = '';
-    for await (const part of req) raw += part;
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    const raw = Buffer.concat(parts);
     const method = req.url.split('/').at(-1);
-    const params = raw ? JSON.parse(raw) : {};
+    const params = await readParams(req.headers['content-type'], raw);
     const reply = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
@@ -104,6 +121,7 @@ export async function startFakeTelegram() {
       return;
     }
     if (method === 'getMe') ok({ id: 100000, is_bot: true, first_name: 'FUZZY PAY', username: 'fuzzy_pay_bot' });
+    else if (method === 'sendPhoto') ok({ message_id: (messageId += 1), chat: { id: params.chat_id }, date: 1, photo: [{ file_id: 'uploaded-photo' }] });
     else if (/^(sendMessage|editMessageText|copyMessage)$/.test(method)) {
       ok({ message_id: params.message_id && method !== 'copyMessage' ? params.message_id : (messageId += 1), chat: { id: params.chat_id }, date: 1 });
     } else ok(true);
@@ -138,7 +156,9 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
   const chat = { id, type: 'private', first_name: firstName };
   let sequence = 0;
   const messages = () =>
-    telegram.calls.filter((call) => call.chat_id === id && ['sendMessage', 'editMessageText'].includes(call.method));
+    telegram.calls
+      .filter((call) => call.chat_id === id && ['sendMessage', 'editMessageText', 'sendPhoto'].includes(call.method))
+      .map((call) => ({ ...call, text: call.text ?? call.caption }));
   const last = () => messages().at(-1);
 
   const textUpdate = (text) => ({
@@ -152,7 +172,7 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
     },
   });
   const pressUpdate = (data) => ({
-    callback_query: { id: `${id}-${(sequence += 1)}-${Math.random()}`, from, chat_instance: '1', data, message: { message_id: 50, chat, date: 1, text: 'x' } },
+    callback_query: { id: `${id}-${(sequence += 1)}-${Math.random()}`, from, chat_instance: '1', data, message: { message_id: 50, chat, date: 1, ...(last()?.method === 'sendPhoto' ? { photo: [{ file_id: 'x' }] } : { text: 'x' }) } },
   });
 
   /** Sends updates in one batch and resolves once all of them were handled completely. */
@@ -163,7 +183,7 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
     const answered = () => {
       const seen = telegram.calls.slice(start);
       const answeredButtons = buttons.every((key) => seen.some((c) => c.method === 'answerCallbackQuery' && c.callback_query_id === key));
-      return answeredButtons && (buttons.length > 0 || seen.some((c) => c.method === 'sendMessage' && c.chat_id === id));
+      return answeredButtons && (buttons.length > 0 || seen.some((c) => ['sendMessage', 'sendPhoto'].includes(c.method) && c.chat_id === id));
     };
     await waitFor(answered, `an answer to ${JSON.stringify(items[0]).slice(0, 300)}`);
     await wait(40); // Lets the session middleware finish saving.

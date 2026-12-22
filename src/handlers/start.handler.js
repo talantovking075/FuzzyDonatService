@@ -1,19 +1,34 @@
-import { backToMainRows, mainMenuRows, supportRows } from '../keyboards/user.keyboard.js';
+import { backToMainRows, mainMenuRows, profileRows, supportRows } from '../keyboards/user.keyboard.js';
+import { getCustomerSummary } from '../services/order.service.js';
 import { getSetting } from '../services/setting.service.js';
 import { findByTelegramId } from '../services/user.service.js';
 import { endConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
-import { render } from '../utils/telegram.js';
+import { formatDate } from '../utils/formatDate.js';
+import { removePressedMessage, render } from '../utils/telegram.js';
+import { sendWelcomePhoto } from '../utils/welcomePhoto.js';
 
-const WELCOME = `⚡ <b>FUZZY PAY</b>
+const welcomeText = (name) => `👋 <b>Xush kelibsiz${name ? `, ${escapeHTML(name)}` : ''}!</b>
 
-FUZZY PAY'ga xush kelibsiz!
+<b>FUZZY PAY</b> — o‘yin donatlari, Telegram Stars, Premium va Steam xizmatlari do‘koni.
 
-Quyidan kerakli xizmatni tanlang 👇`;
+⚡ Bir nechta mahsulotni bitta savatda buyurtma qiling
+⚡ Buyurtma holatini botda kuzatib boring
+⚡ Akkaunt parolingiz hech qachon so‘ralmaydi
+
+🛍 Pastdagi tugmani bosing va boshlang 👇`;
 
 const ABOUT = 'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘koni.';
 
-export const showMainMenu = (ctx) => render(ctx, WELCOME, mainMenuRows());
+export async function showMainMenu(ctx) {
+  const text = welcomeText(ctx.from.first_name);
+  const rows = mainMenuRows(ctx.me);
+  if (!(await sendWelcomePhoto(ctx, text, rows))) {
+    await render(ctx, text, rows);
+    return;
+  }
+  if (ctx.callbackQuery) await removePressedMessage(ctx);
+}
 
 export function registerStartHandlers(bot, { env }) {
   bot.start(async (ctx) => {
@@ -28,6 +43,24 @@ export function registerStartHandlers(bot, { env }) {
   });
 
   bot.action('m', showMainMenu);
+
+  bot.action('u', async (ctx) => {
+    const { total, open, completed } = await getCustomerSummary(ctx.user._id);
+    const username = ctx.user.username ? `\n🔗 Username: @${escapeHTML(ctx.user.username)}` : '';
+    await render(
+      ctx,
+      `👤 <b>Profil</b>
+
+🙋 Ism: <b>${escapeHTML(ctx.user.firstName)}</b>${username}
+🆔 Telegram ID: <code>${ctx.user.telegramId}</code>
+📅 Ro‘yxatdan o‘tgan: ${formatDate(ctx.user.createdAt)}
+
+📦 Jami buyurtmalar: <b>${total}</b>
+⏳ Jarayonda: <b>${open}</b>
+🎉 Bajarilgan: <b>${completed}</b>`,
+      profileRows(),
+    );
+  });
 
   bot.action('s', async (ctx) => {
     const admin = await findByTelegramId(env.ADMIN_TELEGRAM_ID);

@@ -149,6 +149,16 @@ export async function rejectPayment(id, adminId) {
 
 export const listCustomerOrders = (userId, page) => paginate(Order, { userId }, { sort: newestFirst, page });
 
+export async function getCustomerSummary(userId) {
+  const count = (filter) => Order.countDocuments({ userId, ...filter });
+  const [total, open, completed] = await Promise.all([
+    count({}),
+    count({ status: { $in: OPEN_STATUSES } }),
+    count({ status: ORDER_STATUS.COMPLETED }),
+  ]);
+  return { total, open, completed };
+}
+
 export async function getCustomerOrder(userId, orderId) {
   const order = await Order.findOne({ _id: orderId, userId });
   if (!order) throw new AppError('Buyurtma topilmadi.');

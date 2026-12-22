@@ -26,9 +26,20 @@ if (!skip) {
   test('/start registers the user and shows the main menu', async () => {
     await buyer.say('/start');
     assert.match(buyer.last().text, /FUZZY PAY/);
-    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🎮 Donat xizmatlari', '🧺 Savat', '📦 Mening buyurtmalarim', '📞 Admin bilan aloqa', 'ℹ️ Biz haqimizda']);
+    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🛍 Xaridni boshlash', '👤 Profil', '📦 Buyurtmalarim', '🧺 Savat', '🎁 Do‘stga ulashish', 'ℹ️ Biz haqimizda', '💬 Qo‘llab-quvvatlash']);
     const user = await db.collection('users').findOne({ telegramId: 1 });
     assert.equal(user.username, 'buyer_one');
+    assert.equal(buyer.last().method, 'sendPhoto');
+    assert.ok(buyer.last().photo.uploadedBytes > 10_000, 'the picture is uploaded');
+    assert.match(buyer.last().text, /Xush kelibsiz, &lt;b&gt;Ali &amp; Co!/);
+    const share = new URL(buyer.buttons().find((b) => b.text.includes('ulashish')).url);
+    assert.equal(share.searchParams.get('url'), 'https://t.me/fuzzy_pay_bot');
+
+    const calls = await buyer.press('Profil');
+    assert.match(buyer.last().text, /<code>1<\/code>[^]*Jami buyurtmalar: <b>0/);
+    assert.deepEqual(calls.filter((c) => c.chat_id === 1).map((c) => c.method), ['sendMessage', 'deleteMessage'], 'text replaces the picture');
+    await buyer.press('Asosiy menyu');
+    assert.equal(buyer.last().photo, 'uploaded-photo', 'the picture is not uploaded again');
     await buyer.press('Biz haqimizda');
     assert.match(buyer.last().text, /raqamli mahsulotlar/);
   });
@@ -144,7 +155,7 @@ if (!skip) {
     await buyer.startOrder(product._id);
     await buyer.pressData('m');
     await buyer.say('5123456789');
-    assert.match(buyer.last().text, /xush kelibsiz/);
+    assert.match(buyer.last().text, /Xush kelibsiz/);
 
     await buyer.startOrder(product._id);
     await buyer.say('/cancel');

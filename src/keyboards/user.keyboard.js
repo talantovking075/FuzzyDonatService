@@ -2,12 +2,20 @@ import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
 
-export const mainMenuRows = () => [
-  [btn('🎮 Donat xizmatlari', 'c')],
-  [btn('🧺 Savat', 'k')],
-  [btn('📦 Mening buyurtmalarim', 'h:0')],
-  [btn('📞 Admin bilan aloqa', 's'), btn('ℹ️ Biz haqimizda', 'i')],
-];
+export function mainMenuRows(botUsername) {
+  const share = new URLSearchParams({
+    url: `https://t.me/${botUsername}`,
+    text: 'FUZZY PAY — o‘yin donatlari, Telegram Stars va Premium do‘koni',
+  });
+  return [
+    [{ ...btn('🛍 Xaridni boshlash', 'c'), style: 'primary' }],
+    [btn('👤 Profil', 'u'), btn('📦 Buyurtmalarim', 'h:0')],
+    [btn('🧺 Savat', 'k'), { text: '🎁 Do‘stga ulashish', url: `https://t.me/share/url?${share.toString().replaceAll('+', '%20')}` }],
+    [btn('ℹ️ Biz haqimizda', 'i'), { ...btn('💬 Qo‘llab-quvvatlash', 's'), style: 'success' }],
+  ];
+}
+
+export const profileRows = () => [[btn('📦 Buyurtmalarim', 'h:0'), btn('🧺 Savat', 'k')], [mainMenuButton()]];
 
 export const backToMainRows = () => [[mainMenuButton()]];
 
