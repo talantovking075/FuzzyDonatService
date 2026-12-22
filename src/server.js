@@ -4,7 +4,9 @@ import { ALLOWED_UPDATES, publishCommands } from './config/bot.js';
 import { connectDatabase, disconnectDatabase, isDatabaseReady } from './config/database.js';
 import { loadEnv } from './config/env.js';
 import { seed } from './seeds/initialProducts.js';
+import { applyPaymentDetails } from './services/payment/index.js';
 import { createPollingLock } from './services/polling-lock.service.js';
+import { escapeHTML } from './utils/escapeHTML.js';
 import { logger } from './utils/logger.js';
 import { sleep } from './utils/sleep.js';
 
@@ -88,6 +90,18 @@ async function prepareCatalog() {
   }
 }
 
+/** Returns the card details if the PAYMENT_DETAILS variable is new or was changed. */
+async function preparePayment(raw) {
+  try {
+    const details = await applyPaymentDetails(raw);
+    if (details) logger.info('Payment details were taken from PAYMENT_DETAILS');
+    return details;
+  } catch (error) {
+    logger.error('PAYMENT_DETAILS could not be applied, the current payment details stay', error);
+    return null;
+  }
+}
+
 async function shutdown(reason, exitCode = 0) {
   if (state.stopping) return;
   state.stopping = true;
@@ -129,6 +143,7 @@ async function main() {
   lock.keepAlive(() => shutdown('polling lock was taken over by another instance', 1));
 
   await prepareCatalog();
+  const newPaymentDetails = await preparePayment(env.PAYMENT_DETAILS);
   if (state.stopping) return;
   pollingDone = poll(bot);
   pollingDone.catch((error) => {
@@ -138,6 +153,10 @@ async function main() {
 
   // Not essential for serving customers, so failures are only logged.
   const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders(), secrets.startCleanup()];
+  if (newPaymentDetails) {
+    // A changed card must never go unnoticed.
+    followUps.push(notifier.admin(`💳 <b>To‘lov ma’lumotlari server sozlamasi orqali o‘zgartirildi</b>\n\nMijozlar endi shu kartaga to‘laydi:\n<code>${escapeHTML(newPaymentDetails)}</code>\n\nTekshiring. O‘zgartirish: /admin → 💳 To‘lov ma’lumotlari.`));
+  }
   for (const result of await Promise.allSettled(followUps)) {
     if (result.status === 'rejected') logger.warn('Startup task failed', { reason: result.reason.message });
   }

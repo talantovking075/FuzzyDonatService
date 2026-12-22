@@ -38,6 +38,8 @@ const RULES = {
     },
   },
   NODE_ENV: { fallback: 'development', parse: (raw) => raw },
+  // Optional. Checked in payment/index.js: a typo in it must not keep the whole shop offline.
+  PAYMENT_DETAILS: { fallback: '', parse: (raw) => raw },
   // Optional. Set it only when using a self-hosted Bot API server.
   TELEGRAM_API_ROOT: {
     fallback: 'https://api.telegram.org',

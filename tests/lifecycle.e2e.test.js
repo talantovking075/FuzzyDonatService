@@ -67,6 +67,42 @@ test('a first start with an empty database fills the catalog; a restart adds not
   await close();
 });
 
+test('PAYMENT_DETAILS ends DEMO mode once; the choice of the admin stays; a typo does not stop the bot', { skip }, async () => {
+  const telegram = await startFakeTelegram();
+  const { uri, db, close } = await freshDatabase('card');
+  const details = async () => (await db.collection('settings').findOne({ key: 'payment_details' }))?.value;
+  const restart = async (PAYMENT_DETAILS) => {
+    const app = await startServer({ telegram, uri, env: { PAYMENT_DETAILS } });
+    await app.ready();
+    return app;
+  };
+  const card = 'UZCARD | 8600 1111 2222 3333 | Ali <Valiyev>';
+  let app = await restart(card);
+  assert.equal(await details(), 'UZCARD\n8600 1111 2222 3333\nAli <Valiyev>');
+  await waitFor(() => telegram.calls.some((c) => c.chat_id === ADMIN_ID && /8600 1111 2222 3333/.test(c.text)), 'the notice to the admin');
+  const buyer = createPerson(telegram, { id: 1 });
+  await buyer.startOrder((await db.collection('products').findOne({ seedKey: 'pubg-mobile:60-uc' }))._id);
+  await buyer.say('5123456789');
+  assert.doesNotMatch(buyer.last().text, /DEMO/);
+  await buyer.press('Tasdiqlash');
+  assert.match(buyer.last().text, /<code>8600 1111 2222 3333<\/code>\n<code>Ali &lt;Valiyev&gt;<\/code>/);
+  assert.equal((await db.collection('orders').findOne()).paymentStatus, 'awaiting');
+  assert.equal(await app.stop(), 0, app.output());
+  assert.ok(!app.output().includes('8600'), 'the card does not reach the logs');
+
+  await db.collection('settings').updateOne({ key: 'payment_details' }, { $set: { value: '9860 Admin' } });
+  app = await restart(card);
+  assert.equal(await details(), '9860 Admin');
+  assert.equal(await app.stop(), 0, app.output());
+  app = await restart('x');
+  assert.equal(await details(), '9860 Admin');
+  assert.match(app.output(), /PAYMENT_DETAILS could not be applied/);
+  assert.equal(await app.stop(), 0, app.output());
+  assert.deepEqual(telegram.problems, []);
+  telegram.close();
+  await close();
+});
+
 test('unexpected Telegram errors do not stop the bot; the token never reaches the logs', { skip }, async () => {
   const telegram = await startFakeTelegram();
   const { uri, close } = await freshDatabase('errors');

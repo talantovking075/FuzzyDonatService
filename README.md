@@ -34,6 +34,7 @@ npm run dev
 | `BOT_TOKEN` | yes | Token from @BotFather |
 | `MONGODB_URI` | yes | Atlas connection string, including the database name (`…mongodb.net/fuzzy_pay?…`) |
 | `ADMIN_TELEGRAM_ID` | yes | Numeric ID of the only Super Admin |
+| `PAYMENT_DETAILS` | no | Card shown to customers, `\|` starts a new line. A new or changed value is applied once at the next start; later changes in `/admin` stay |
 | `PORT` | no | Health-check port, default `3000` |
 | `NODE_ENV` | no | `production` on the server |
 
