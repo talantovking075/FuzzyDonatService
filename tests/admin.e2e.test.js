@@ -208,6 +208,19 @@ if (!skip) {
     assert.deepEqual([changed.price, changed.priceVerified], [76000, false], 'another price is neither reset nor confirmed');
   });
 
+  test('the refund exception is added once to the original rules', async () => {
+    const settings = db.collection('settings');
+    const { value: current } = await settings.findOne({ key: 'rules_text' });
+    assert.match(current, /^🟢 Pul hech qanday yo‘l bilan qaytarilmaydi\. Mahsulot yetkazib berilmagan buyurtmalar bundan mustasno\.\n/);
+    const original = current.replace(' Mahsulot yetkazib berilmagan buyurtmalar bundan mustasno.', '');
+    for (const [before, expected] of [[original, current], ['Admin yozgan qoida', 'Admin yozgan qoida']]) {
+      await settings.updateOne({ key: 'rules_text' }, { $set: { value: before } });
+      await settings.deleteOne({ key: 'migration:refund-exception' });
+      await seedDatabase(database.uri);
+      assert.equal((await settings.findOne({ key: 'rules_text' })).value, expected);
+    }
+  });
+
   test('rules can be edited and survive a re-seed', async () => {
     await admin.pressData('a:r');
     await admin.press('O‘zgartirish');

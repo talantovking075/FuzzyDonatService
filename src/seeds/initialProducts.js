@@ -86,7 +86,10 @@ export const CATALOG = [
   },
 ];
 
-const RULES = `🟢 Pul hech qanday yo‘l bilan qaytarilmaydi.
+const NO_REFUNDS = '🟢 Pul hech qanday yo‘l bilan qaytarilmaydi.';
+const UNDELIVERED_EXCEPTION = 'Mahsulot yetkazib berilmagan buyurtmalar bundan mustasno.';
+
+const RULES = `${NO_REFUNDS} ${UNDELIVERED_EXCEPTION}
 
 🟢 Shubhali ko‘ringan pullar uchun admin qo‘shimcha ma’lumot so‘rashi mumkin.
 
@@ -112,6 +115,13 @@ const MIGRATIONS = {
     const [from, to] = [['brawl_player_tag'], ['supercell_email']];
     await Product.updateMany({ seedKey: /^brawl-stars:/, requiredFields: from }, { $set: { requiredFields: to } });
     await Game.updateOne({ slug: 'brawl-stars', defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
+  },
+  async 'migration:refund-exception'() {
+    const rules = await Setting.findOne({ key: RULES_KEY });
+    // Only the original line is extended; anything the admin wrote stays as it is.
+    if (!rules?.value?.startsWith(`${NO_REFUNDS}\n`)) return;
+    const value = rules.value.replace(NO_REFUNDS, `${NO_REFUNDS} ${UNDELIVERED_EXCEPTION}`);
+    await Setting.updateOne({ key: RULES_KEY }, { $set: { value } });
   },
 };
 
