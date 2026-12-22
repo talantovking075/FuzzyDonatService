@@ -79,7 +79,7 @@ if (!skip) {
     await buyer.press('Savatga o‘tish');
     await buyer.press('Buyurtma berish');
     assert.match(buyer.last().text, /Player ID/);
-    assert.match(buyer.last().text, /kodini bu yerga yozmang/);
+    assert.match(buyer.last().text, /Bu yerga parol yoki kod yozmang/);
     await buyer.say('not an id');
     assert.match(buyer.last().text, /⚠️ Player ID noto‘g‘ri/);
     await buyer.say('5123456789');

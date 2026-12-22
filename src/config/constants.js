@@ -22,6 +22,9 @@ export const BROADCAST = { batchSize: 20, batchIntervalMs: 1000, maxAttempts: 4 
 /** Only the holder of this lease may poll Telegram, see polling-lock.service.js. */
 export const POLLING_LOCK = { leaseMs: 30_000, renewMs: 10_000, retryMs: 3_000 };
 
+/** How long login data stays visible in the admin's chat. */
+export const SECRET_VISIBLE_MS = 2 * 60 * 1000;
+
 /** The shop's rules only accept receipts within this time; later ones are flagged for the admin. */
 export const RECEIPT_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 

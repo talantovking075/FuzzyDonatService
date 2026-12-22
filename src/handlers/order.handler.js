@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { CUSTOMER_FIELDS, parseCustomerField } from '../config/customerFields.js';
 import { PAYMENT_STATUS } from '../config/constants.js';
+import { missingSecret } from '../config/secretFields.js';
 import { orderConfirmRows, orderInputRows } from '../keyboards/product.keyboard.js';
 import { orderStatusRows } from '../keyboards/user.keyboard.js';
 import { clearCart, getCart } from '../services/cart.service.js';
@@ -21,6 +22,7 @@ import { escapeHTML } from '../utils/escapeHTML.js';
 import { render } from '../utils/telegram.js';
 import { customerOrderText, itemsSummary, orderSummary } from '../utils/views.js';
 import { showPayment } from './payment.handler.js';
+import { askSecret } from './secret.handler.js';
 import { showMainMenu } from './start.handler.js';
 
 const FLOW = 'checkout';
@@ -45,7 +47,7 @@ ${itemsSummary(items, total)}
 ${field.prompt}
 Namuna: <code>${escapeHTML(field.example)}</code>
 
-🔒 Parol yoki tasdiqlash kodini bu yerga yozmang!`,
+🔒 Bu yerga parol yoki kod yozmang, faqat so‘ralgan ma’lumotni yuboring.`,
         orderInputRows(field.offerOwnUsername ? ctx.from.username : null),
       );
       return;
@@ -111,6 +113,7 @@ Namuna: <code>${escapeHTML(field.example)}</code>
       const existing = await findByIdempotencyKey(ctx.user._id, token);
       if (!existing) throw new AppError('Bu buyurtma muddati tugagan. Qaytadan boshlang.');
       if (existing.paymentStatus === PAYMENT_STATUS.AWAITING && getConversation(ctx, 'payment')) return;
+      if (getConversation(ctx, 'secret')) return;
       await showOrder(ctx, existing, 'ℹ️ Bu buyurtma avval qabul qilingan.');
       return;
     }
@@ -134,6 +137,11 @@ Namuna: <code>${escapeHTML(field.example)}</code>
       return;
     }
     if (created) await notifier.newOrder(order, ctx.user);
+    const key = missingSecret(order);
+    if (key) {
+      await askSecret(ctx, order, key, '✅ <b>Buyurtmangiz qabul qilindi!</b> Oxirgi qadam:\n\n');
+      return;
+    }
     await showOrder(ctx, order, '✅ <b>Buyurtmangiz qabul qilindi!</b>\nHolat o‘zgarganda xabar beramiz.');
   });
 

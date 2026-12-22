@@ -9,6 +9,8 @@ import { logAdminAction } from './admin-log.service.js';
 import { resolveLines } from './product.service.js';
 
 const OPEN_STATUSES = [ORDER_STATUS.PENDING, ORDER_STATUS.CONFIRMED, ORDER_STATUS.PROCESSING];
+/** A finished order keeps what was bought and the price; all account data is erased. */
+const ERASED = { customerInfo: [], secrets: [] };
 const newestFirst = { createdAt: -1, _id: -1 };
 
 /** Every piece of information the ordered products need, each asked only once. */
@@ -123,8 +125,8 @@ export const findReusedProof = (order) =>
 export async function cancelUnpaidOrder(userId, orderId) {
   const order = await Order.findOneAndUpdate(
     { _id: orderId, userId, ...UNPAID },
-    { $set: { status: ORDER_STATUS.CANCELLED } },
-    { returnDocument: 'after' },
+    { $set: { status: ORDER_STATUS.CANCELLED, ...ERASED } },
+    { returnDocument: 'after', overwriteImmutable: true },
   );
   if (!order) throw new AppError('Bu buyurtmani endi bekor qilib bo‘lmaydi. Adminga yozing.');
   return order;
@@ -184,7 +186,8 @@ export async function changeOrderStatus(id, nextStatus, adminId) {
   const allowedFrom = Object.keys(ORDER_TRANSITIONS).filter((from) => ORDER_TRANSITIONS[from].includes(nextStatus));
   await withTransaction(async (session) => {
     const current = await Order.findOne({ _id: id, status: { $in: allowedFrom } }).session(session);
-    const update = { status: nextStatus };
+    const isFinal = ORDER_TRANSITIONS[nextStatus].length === 0;
+    const update = { status: nextStatus, ...(isFinal && ERASED) };
     // Accepting an order that needs payment means: the admin has seen the money.
     if (nextStatus === ORDER_STATUS.CONFIRMED && current && current.paymentStatus !== PAYMENT_STATUS.DEMO) {
       if (current.paymentStatus !== PAYMENT_STATUS.REVIEW) throw new AppError('Mijoz hali to‘lov chekini yubormagan.');
@@ -194,8 +197,9 @@ export async function changeOrderStatus(id, nextStatus, adminId) {
       current &&
       (await Order.findOneAndUpdate(
         { _id: id, status: current.status, paymentStatus: current.paymentStatus },
-        { $set: update },
-        { session, runValidators: true, returnDocument: 'before' },
+        // A cancelled order keeps its receipt, the admin needs it to settle the money.
+        { $set: update, ...(nextStatus === ORDER_STATUS.COMPLETED && { $unset: { 'paymentProof.fileId': 1, 'paymentProof.kind': 1 } }) },
+        { session, runValidators: true, returnDocument: 'before', overwriteImmutable: isFinal },
       ));
     if (!before) throw new AppError('Buyurtma holati allaqachon o‘zgargan yoki bu amalga ruxsat yo‘q.');
     await logAdminAction(

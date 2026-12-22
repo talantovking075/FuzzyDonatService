@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABEL } from '../config/constants.js';
+import { ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
 import { adminOrderRows, confirmRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
 import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders, rejectPayment } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -7,7 +7,7 @@ import { adminOrderText } from '../utils/views.js';
 
 const STATUS = '(confirmed|processing|completed|cancelled)';
 
-export function registerAdminOrderHandlers(bot, { env, notifier }) {
+export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
   const showOrder = (ctx, order, notice = '') =>
     render(ctx, notice + adminOrderText(order, order.userId), adminOrderRows(order));
 
@@ -36,7 +36,7 @@ export function registerAdminOrderHandlers(bot, { env, notifier }) {
 
   bot.action(/^a:o:r:([a-f\d]{24})$/, async (ctx) => {
     const order = await getOrder(ctx.match[1]);
-    if (!order.paymentProof) throw new AppError('Bu buyurtmada chek yo‘q.');
+    if (!order.paymentProof?.fileId) throw new AppError('Bu buyurtmada chek yo‘q.');
     if (!(await notifier.paymentProof(order))) throw new AppError('Chekni yuborib bo‘lmadi. Qayta urinib ko‘ring.');
   });
 
@@ -50,6 +50,18 @@ export function registerAdminOrderHandlers(bot, { env, notifier }) {
 
   bot.action(new RegExp(`^a:o:s:([a-f\\d]{24}):${STATUS}$`), async (ctx) => {
     const [, id, next] = ctx.match;
-    await announce(ctx, await changeOrderStatus(id, next, env.ADMIN_TELEGRAM_ID));
+    const order = await changeOrderStatus(id, next, env.ADMIN_TELEGRAM_ID);
+    if (ORDER_TRANSITIONS[next].length === 0) await secrets.hideMessages(order);
+    await announce(ctx, order);
+  });
+
+  bot.action(/^a:o:k:([a-f\d]{24}):(\w+)$/, (ctx) => secrets.reveal(ctx.match[1], ctx.match[2]));
+
+  bot.action(/^a:o:q:([a-f\d]{24}):(\w+)$/, async (ctx) => {
+    const [, id, key] = ctx.match;
+    const reached = await notifier.secretRequested(await secrets.reset(id, key), key);
+    if (!reached) throw new AppError('Mijozga xabar yetib bormadi: u botni bloklagan bo‘lishi mumkin.');
+    await ctx.answerCbQuery('📩 Mijozdan so‘raldi. Kelganda xabar beraman.');
+    await showOrder(ctx, await getOrder(id));
   });
 }

@@ -1,4 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, PAYMENT_STATUS, PAYMENT_STATUS_LABEL } from '../config/constants.js';
+import { acceptsSecrets, hasSecret, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { demoProvider } from '../services/payment/demo.provider.js';
 import { escapeHTML } from './escapeHTML.js';
 import { formatDate } from './formatDate.js';
@@ -7,7 +8,9 @@ import { formatPrice } from './formatPrice.js';
 // Message texts that are shared between handlers and notifications.
 
 const customerInfoLines = (customerInfo) =>
-  customerInfo.map(({ label, value }) => `👤 ${escapeHTML(label)}: <code>${escapeHTML(value)}</code>`).join('\n');
+  customerInfo.length > 0
+    ? customerInfo.map(({ label, value }) => `👤 ${escapeHTML(label)}: <code>${escapeHTML(value)}</code>`).join('\n')
+    : '🗑 Akkaunt ma’lumotlari o‘chirilgan';
 
 // Most names already contain the amount ("60 UC"), and passes have the amount "1".
 const amountLabel = ({ productName, amount }) => (amount === '1' || productName.includes(amount) ? '' : ` (${escapeHTML(amount)})`);
@@ -51,6 +54,7 @@ const isMoneyInvolved = ({ paymentStatus }) => [PAYMENT_STATUS.REVIEW, PAYMENT_S
 
 function customerHint(order) {
   if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? '💬 To‘lovingiz bo‘yicha adminga yozing.' : '';
+  if (order.status === ORDER_STATUS.COMPLETED) return '🔐 Parol bergan bo‘lsangiz, uni endi almashtirib qo‘ying.';
   if (order.paymentStatus === PAYMENT_STATUS.DEMO) return demoProvider.customerNotice;
   if (order.status !== ORDER_STATUS.PENDING) return '';
   return {
@@ -72,11 +76,13 @@ export function adminOrderText(order, user) {
   const buyer = user
     ? `${userLink(user)}${user.username ? ` (@${escapeHTML(user.username)})` : ''}\n🆔 <code>${user.telegramId}</code>`
     : 'noma’lum';
-  let hint = '';
+  let hint = acceptsSecrets(order)
+    ? secretKeysOf(order).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${hasSecret(order, key) ? '✅ keldi' : '— hali yo‘q'}`).join('')
+    : '';
   if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
-    hint = '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
+    hint += '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
   } else if (order.status === ORDER_STATUS.CANCELLED && isMoneyInvolved(order)) {
-    hint = '\n\n↩️ Mijoz pul o‘tkazgan bo‘lsa, uni o‘zingiz qaytaring.';
+    hint += '\n\n↩️ Mijoz pul o‘tkazgan bo‘lsa, uni o‘zingiz qaytaring.';
   }
   return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n🙋 Mijoz: ${buyer}\n\n${orderFooter(order)}${hint}`;
 }

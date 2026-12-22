@@ -77,7 +77,25 @@ The admin enters the card in `/admin` → 💳 To‘lov ma’lumotlari. From the
    used for another order is flagged, but an edited one is not: only the bank account is proof.
 3. Refunds are made by hand.
 
-The bot never asks for account passwords, card PINs or codes.
+The bot never asks for card PINs, CVV or bank codes.
+
+## Login data
+
+Two deliveries need access to the customer's account: a Roblox password (asked after the username, before
+the payment) and a Supercell ID code
+(requested by the admin with a button). Rules in `src/config/secretFields.js`:
+
+- encrypted with AES-256-GCM; the key is derived from `BOT_TOKEN`, so a leaked database alone is useless. Replacing the
+  token makes stored values unreadable, the admin then asks the customer again;
+- the customer's message is deleted from the chat, the admin sees the value in a message that disappears after 2 minutes,
+  and every view is logged (without the value);
+- a code expires after 30 minutes, a password after 3 days;
+- when an order is completed or cancelled, the login data **and** the account data (ID, username, email) are erased. A
+  completed order also loses the reference to its receipt; only a fingerprint stays, to recognize a reused receipt.
+
+This limits the damage of a leak, it does not remove it: whoever controls the admin's Telegram account or the Railway
+project can read the data of open orders. Protect both with two-step verification. Sharing passwords also violates the
+terms of Roblox and Supercell, so accounts may be restricted.
 
 Providers live in `src/services/payment/`. Before adding an automatic one:
 

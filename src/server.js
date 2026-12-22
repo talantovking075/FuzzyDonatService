@@ -102,6 +102,7 @@ async function shutdown(reason, exitCode = 0) {
     // Stops fetching updates; pollingDone resolves after running handlers finished and the offset is saved.
     while (state.polling && !stopPolling(botApp.bot, reason)) await sleep(100);
     await pollingDone?.catch(() => {});
+    botApp?.secrets.stopCleanup();
     await botApp?.broadcaster.stop();
     if (isDatabaseReady()) await lock?.release();
     await disconnectDatabase();
@@ -115,7 +116,7 @@ async function shutdown(reason, exitCode = 0) {
 async function main() {
   const env = loadEnv();
   botApp = createBot(env);
-  const { bot, notifier, broadcaster } = botApp;
+  const { bot, notifier, broadcaster, secrets } = botApp;
 
   await startHealthServer(env.PORT);
   logger.info(`Health check is listening on port ${env.PORT}`);
@@ -136,7 +137,7 @@ async function main() {
   });
 
   // Not essential for serving customers, so failures are only logged.
-  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders()];
+  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders(), secrets.startCleanup()];
   for (const result of await Promise.allSettled(followUps)) {
     if (result.status === 'rejected') logger.warn('Startup task failed', { reason: result.reason.message });
   }

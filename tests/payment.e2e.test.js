@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { ADMIN_ID, createPerson, freshDatabase, skip, startFakeTelegram, startServer } from './helpers.js';
+import { ADMIN_ID, createPerson, freshDatabase, skip, startFakeTelegram, startServer, waitFor } from './helpers.js';
 
 if (!skip) {
   let telegram, database, server, db, buyer, admin;
@@ -25,10 +25,17 @@ if (!skip) {
     await database.close();
   });
 
-  const order = async (seedKey, answer) => {
+  const PASSWORD = '/S3cret <&> parol';
+  const order = async (seedKey, answer, password = PASSWORD) => {
     await buyer.startOrder((await product(seedKey))._id);
     await buyer.say(answer);
     await buyer.press('Tasdiqlash');
+    if (password) await buyer.say(password);
+  };
+  /** Everything the database holds, to prove that a value is nowhere in clear text. */
+  const dump = async () => {
+    const collections = await db.collections();
+    return JSON.stringify(await Promise.all(collections.map((c) => c.find().toArray())));
   };
 
   test('cart: several products and quantities, plus, minus, limits', async () => {
@@ -69,7 +76,7 @@ if (!skip) {
     assert.equal((await db.collection('adminlogs').findOne({ action: 'setting.update' })).targetId, 'payment_details');
   });
 
-  test('checkout asks for each kind of information once and never for a password, then for the receipt', async () => {
+  test('checkout asks for each kind of information once, then for the password, then for the receipt', async () => {
     await buyer.pressData('k');
     await buyer.press('Buyurtma berish');
     assert.match(buyer.last().text, /Roblox <b>username/);
@@ -79,6 +86,14 @@ if (!skip) {
     assert.match(buyer.last().text, /Jami: <b>51\u00A0000/);
     const confirm = buyer.data('Tasdiqlash');
     await buyer.act([buyer.pressUpdate(confirm), buyer.pressUpdate(confirm)]);
+    assert.match(buyer.last().text, /Roblox akkauntingiz <b>parolini/);
+    assert.doesNotMatch(buyer.last().text, /8600/, 'the password comes before the payment');
+    await buyer.say('123');
+    assert.match(buyer.last().text, /6–100/);
+    const calls = await buyer.say(PASSWORD);
+    assert.ok(calls.some((c) => c.method === 'deleteMessage' && c.chat_id === 1), 'the typed password leaves the chat');
+    assert.ok(!(await dump()).includes('S3cret'), 'the password is only stored encrypted');
+    assert.ok(!toAdmin('sendMessage').some((c) => /S3cret|keldi/.test(c.text)));
     assert.match(buyer.last().text, /8600 1111 2222 3333[^]*Ali &lt;Valiyev&gt;/);
     assert.match(buyer.last().text, /51\u00A0000/);
     const saved = await orderBy('FZ-000001');
@@ -116,14 +131,32 @@ if (!skip) {
     assert.match(buyer.last().text, /rasmini yuboring/);
     await buyer.sendMedia({ document: { file_id: 'pdf-1', file_unique_id: 'p', mime_type: 'application/pdf' } });
     assert.equal(toAdmin('sendDocument').at(-1).document, 'pdf-1');
+    await admin.pressData(`a:o:k:${_id}:roblox_password`);
+    assert.match(admin.alert(), /tasdiqlangan/, 'not readable before the money was confirmed');
     await admin.press('Pul tushdi');
     assert.deepEqual([(await orderBy('FZ-000001')).status, (await orderBy('FZ-000001')).paymentStatus], ['confirmed', 'paid']);
     assert.match(buyer.last().text, /Tasdiqlangan[^]*To‘lov tasdiqlangan/);
     await admin.press('Bajarishni boshlash');
     assert.match(buyer.last().text, /Bajarilmoqda/);
-    await admin.press('Bajarildi');
-    await admin.press('Ha: ');
+    const stranger = createPerson(telegram, { id: 3 });
+    await stranger.pressData(`a:o:k:${_id}:roblox_password`);
+    assert.ok(!stranger.messages().some((m) => /S3cret/.test(m.text)));
+    const view = admin.data('Bajarildi');
+    await admin.press('Roblox parolni ko‘rish');
+    assert.match(admin.last().text, /<code>\/S3cret &lt;&amp;&gt; parol<\/code>/);
+    assert.equal((await orderBy('FZ-000001')).secretMessageIds.length, 1);
+    await admin.pressData(view);
+    const calls = await admin.press('Ha: ');
+    assert.ok(calls.some((c) => c.method === 'deleteMessage' && c.chat_id === ADMIN_ID), 'the shown password leaves the admin chat');
     assert.match(buyer.last().text, /Bajarilgan/);
+    const finished = await orderBy('FZ-000001');
+    assert.deepEqual([finished.customerInfo, finished.secrets, finished.secretMessageIds], [[], [], []]);
+    assert.deepEqual(Object.keys(finished.paymentProof).sort(), ['fileUniqueId', 'submittedAt']);
+    assert.deepEqual([finished.productNameSnapshot, finished.priceSnapshot], ['80 Robux ×2 +1', 51000]);
+    assert.ok(!/Builder_2026|5123456789/.test(await dump()));
+    assert.ok(!admin.buttons().some((b) => /Chekni|parol/.test(b.text)));
+    await buyer.pressData(`z:${_id}:roblox_password`);
+    assert.match(buyer.alert(), /endi kerak emas/);
     await admin.pressData('a:s');
     assert.match(admin.last().text, /to‘lovi tasdiqlangan: <b>51\u00A0000/);
   });
@@ -139,21 +172,44 @@ if (!skip) {
     assert.match(admin.last().text, /🚨[^]*FZ-000002[^]*⏰/);
   });
 
+  test('the Supercell code is requested by the admin and expires', async () => {
+    await db.collection('orders').updateMany({ status: 'pending' }, { $set: { status: 'cancelled' } });
+    await order('brawl-stars:30-gems', 'ism@gmail.com', null);
+    assert.match(buyer.last().text, /8600/, 'no code is asked in advance');
+    await buyer.sendPhoto('receipt-code');
+    await admin.press('Pul tushdi');
+    await admin.press('Supercell kod so‘rash');
+    await buyer.press('Supercell kodni kiritish');
+    await buyer.say('12-34');
+    assert.match(buyer.last().text, /6 ta raqam/);
+    await buyer.say('123 456');
+    assert.match(admin.last().text, /Supercell kod keldi/);
+    await admin.press('ko‘rish');
+    assert.match(admin.last().text, /<code>123456<\/code>/);
+    const saved = await db.collection('orders').findOne({ 'customerInfo.value': 'ism@gmail.com' });
+    await db.collection('orders').updateOne({ _id: saved._id }, { $set: { 'secrets.0.expiresAt': new Date(0) } });
+    await admin.pressData(`a:o:k:${saved._id}:supercell_code`);
+    assert.match(admin.alert(), /muddati tugagan/);
+    await admin.pressData(`a:o:s:${saved._id}:cancelled`);
+    const cancelled = await db.collection('orders').findOne({ _id: saved._id });
+    assert.deepEqual([cancelled.status, cancelled.customerInfo, cancelled.secrets, cancelled.paymentProof.fileId], ['cancelled', [], [], 'receipt-code']);
+  });
+
   test('with several unpaid orders the customer picks one; unpaid orders can be cancelled', async () => {
     await order('roblox:40-robux', 'Builder_2026');
     await order('roblox:80-robux', 'Builder_2026');
     await buyer.pressData('m');
     await buyer.sendPhoto('receipt-2');
     assert.match(buyer.last().text, /qaysi buyurtma/);
-    await buyer.press('FZ-000004');
+    await buyer.press('FZ-000005');
     await buyer.sendPhoto('receipt-2');
-    assert.equal((await orderBy('FZ-000004')).paymentStatus, 'review');
-    assert.equal((await orderBy('FZ-000005')).paymentStatus, 'awaiting');
-    const inReview = await orderBy('FZ-000004');
+    assert.equal((await orderBy('FZ-000005')).paymentStatus, 'review');
+    assert.equal((await orderBy('FZ-000006')).paymentStatus, 'awaiting');
+    const inReview = await orderBy('FZ-000005');
     await buyer.pressData(`X:${inReview._id}`);
     assert.match(buyer.alert(), /bekor qilib bo‘lmaydi/);
     const stranger = createPerson(telegram, { id: 2 });
-    const { _id } = await orderBy('FZ-000005');
+    const { _id } = await orderBy('FZ-000006');
     for (const data of [`y:${_id}`, `X:${_id}`]) {
       await stranger.pressData(data);
       assert.ok(stranger.alert(), data);
@@ -161,7 +217,22 @@ if (!skip) {
     await buyer.pressData(`y:${_id}`);
     await buyer.press('bekor qilish');
     await buyer.press('Ha, bekor');
-    assert.equal((await orderBy('FZ-000005')).status, 'cancelled');
+    assert.equal((await orderBy('FZ-000006')).status, 'cancelled');
+  });
+
+  test('a restart removes expired login data and messages that still show some', async () => {
+    const { _id } = await orderBy('FZ-000002');
+    const old = { key: 'roblox_password', data: 'x', expiresAt: new Date(0) };
+    await db.collection('orders').updateOne({ _id }, { $set: { secrets: [old], secretMessageIds: [4242] } });
+    assert.equal(await server.stop(), 0, server.output());
+    server = await startServer({ telegram, uri: database.uri });
+    await server.ready();
+    const cleaned = await waitFor(async () => {
+      const order = await db.collection('orders').findOne({ _id });
+      return order.secrets.length + order.secretMessageIds.length === 0 && order;
+    }, 'the cleanup');
+    assert.ok(cleaned);
+    assert.ok(toAdmin('deleteMessage').some((c) => c.message_id === 4242));
   });
 
   test('orders from before the cart are still shown', async () => {

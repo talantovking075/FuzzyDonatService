@@ -27,10 +27,21 @@ const itemSchema = new mongoose.Schema(
 const paymentProofSchema = new mongoose.Schema(
   {
     // Telegram's own file identifiers; the picture itself stays on Telegram's servers.
-    fileId: { type: String, required: true },
+    // Erased when the order is completed. fileUniqueId stays: it only serves to recognize a reused receipt.
+    fileId: { type: String },
     fileUniqueId: { type: String, required: true },
-    kind: { type: String, required: true, enum: ['photo', 'document'] },
+    kind: { type: String, enum: ['photo', 'document'] },
     submittedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const secretSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true },
+    // Encrypted, see secretBox.js.
+    data: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
   },
   { _id: false },
 );
@@ -51,11 +62,15 @@ const orderSchema = new mongoose.Schema(
     productId: { type: ObjectId, ref: 'Product', immutable: true },
     gameNameSnapshot: { type: String, immutable: true },
     amountSnapshot: { type: String, immutable: true },
+    // Account data for the delivery. Erased when the order is finished.
     customerInfo: { type: [customerInfoSchema], required: true, immutable: true },
     status: { type: String, required: true, enum: Object.values(ORDER_STATUS), default: ORDER_STATUS.PENDING },
     paymentProvider: { type: String, required: true, immutable: true },
     paymentStatus: { type: String, required: true, enum: Object.values(PAYMENT_STATUS) },
     paymentProof: { type: paymentProofSchema, default: undefined },
+    secrets: { type: [secretSchema], default: [] },
+    // Messages in the admin's chat that show login data and still have to be deleted.
+    secretMessageIds: { type: [Number], default: [] },
     // One per confirmation screen; the unique index makes duplicate submissions impossible.
     idempotencyKey: { type: String, required: true, unique: true, immutable: true },
     // False while the Super Admin still has to be told about the order or its receipt; retried after a restart.
@@ -69,6 +84,7 @@ orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ createdAt: 1 }, { name: 'unnotified', partialFilterExpression: { adminNotified: false } });
 
+orderSchema.index({ 'secrets.expiresAt': 1 }, { sparse: true });
 orderSchema.index({ 'paymentProof.fileUniqueId': 1 }, { sparse: true });
 
 export const Order = mongoose.model('Order', orderSchema);

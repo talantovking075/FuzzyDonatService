@@ -1,6 +1,7 @@
 import { RECEIPT_MAX_AGE_MS } from '../config/constants.js';
-import { adminOrderRows } from '../keyboards/admin.keyboard.js';
-import { orderStatusRows } from '../keyboards/user.keyboard.js';
+import { SECRET_FIELDS } from '../config/secretFields.js';
+import { adminOrderRows, secretReceivedRows } from '../keyboards/admin.keyboard.js';
+import { orderStatusRows, secretRequestRows } from '../keyboards/user.keyboard.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
 import { adminOrderText, customerOrderText } from '../utils/views.js';
@@ -50,7 +51,17 @@ export function createNotificationService({ telegram, adminId }) {
     paymentProof,
     admin: (text, rows) => send(adminId, text, rows),
 
-    /** Resolves to false if the customer could not be reached. */
+    secretReceived: (order, key) =>
+      send(adminId, `🔑 <b>${order.orderNumber}</b>: ${SECRET_FIELDS[key].label} keldi.`, secretReceivedRows(order, key)),
+
+    /** Resolves to false if the customer could not be reached, like the next one. */
+    secretRequested: (order, key) =>
+      send(
+        order.userId.telegramId,
+        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\nAdmin buyurtmangizni bajarmoqda va sizdan <b>${SECRET_FIELDS[key].label}</b> kerak. Tugmani bosib kiriting 👇`,
+        secretRequestRows(order, key),
+      ),
+
     orderStatusChanged: (order) =>
       send(
         order.userId.telegramId,

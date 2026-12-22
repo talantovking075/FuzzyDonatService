@@ -11,6 +11,7 @@ import { registerOrderHandlers } from './handlers/order.handler.js';
 import { registerPaymentHandlers } from './handlers/payment.handler.js';
 import { registerProductHandlers } from './handlers/product.handler.js';
 import { registerAdminRulesHandlers, registerRulesHandlers } from './handlers/rules.handler.js';
+import { registerSecretHandlers } from './handlers/secret.handler.js';
 import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js';
 import { adminOnly, isAdmin } from './middlewares/admin.middleware.js';
 import { answerCallbacks, handleUnexpectedError, showAppErrors } from './middlewares/error.middleware.js';
@@ -18,6 +19,7 @@ import { session } from './middlewares/session.middleware.js';
 import { loadUser, oneAtATime, privateChatsOnly, rateLimit, trackBlocking } from './middlewares/user.middleware.js';
 import { createBroadcastService } from './services/broadcast.service.js';
 import { createNotificationService } from './services/notification.service.js';
+import { createSecretService } from './services/secret.service.js';
 import { AppError } from './utils/AppError.js';
 import { endConversation } from './utils/conversation.js';
 
@@ -27,9 +29,10 @@ export function createBot(env) {
   const adminId = env.ADMIN_TELEGRAM_ID;
   const notifier = createNotificationService({ telegram: bot.telegram, adminId });
   const broadcaster = createBroadcastService({ telegram: bot.telegram, adminId, notifier });
-  // Conversation name -> { handle(ctx, text), anyMessage? }. Names starting with "admin:" are admin-only.
+  // Conversation name -> { handle(ctx, text), anyMessage?, rawText? }. Names starting with "admin:" are admin-only.
   const flows = new Map();
-  const deps = { env, flows, notifier, broadcaster };
+  const secrets = createSecretService({ telegram: bot.telegram, adminId, botToken: env.BOT_TOKEN });
+  const deps = { env, flows, notifier, broadcaster, secrets };
 
   bot.catch(handleUnexpectedError);
   bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, session, showAppErrors);
@@ -43,6 +46,7 @@ export function createBot(env) {
   registerProductHandlers(bot, deps);
   registerOrderHandlers(bot, deps);
   registerPaymentHandlers(bot, deps);
+  registerSecretHandlers(bot, deps);
   registerHistoryHandlers(bot, deps);
   registerRulesHandlers(bot);
   registerAdminHandlers(bot, deps);
@@ -68,10 +72,10 @@ export function createBot(env) {
       await showMainMenu(ctx);
       return;
     }
-    if (text?.startsWith('/')) throw new AppError('Avval joriy amalni yakunlang yoki /cancel yuboring.');
+    if (text?.startsWith('/') && !flow.rawText) throw new AppError('Avval joriy amalni yakunlang yoki /cancel yuboring.');
     if (!text && !flow.anyMessage) throw new AppError('Iltimos, matn yuboring.');
     await flow.handle(ctx, text);
   });
 
-  return { bot, notifier, broadcaster };
+  return { bot, notifier, broadcaster, secrets };
 }

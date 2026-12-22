@@ -1,4 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS } from '../config/constants.js';
+import { hasSecret, isInWork, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, chunk, pagerRow } from './common.keyboard.js';
@@ -45,6 +46,20 @@ const STATUS_ACTION = {
   cancelled: '❌ Bekor qilish',
 };
 
+const secretViewButton = (order, key) => btn(`🔑 ${SECRET_FIELDS[key].label}ni ko‘rish`, `a:o:k:${order.id}:${key}`);
+
+export const secretReceivedRows = (order, key) => [
+  ...(isInWork(order) ? [[secretViewButton(order, key)]] : []),
+  [btn('🛒 Buyurtmani ochish', `a:o:v:${order.id}`)],
+];
+
+const secretRows = (order) =>
+  secretKeysOf(order).map((key) =>
+    hasSecret(order, key)
+      ? [secretViewButton(order, key), btn('🔁 Qayta so‘rash', `a:o:q:${order.id}:${key}`)]
+      : [btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`)],
+  );
+
 /** Final statuses cannot be undone, so they ask for confirmation (a:o:c) instead of applying at once (a:o:s). */
 export function adminOrderRows(order) {
   const inReview = order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW;
@@ -52,8 +67,9 @@ export function adminOrderRows(order) {
   const label = (next) => (inReview && next === ORDER_STATUS.CONFIRMED ? '✅ Pul tushdi, tasdiqlash' : STATUS_ACTION[next]);
   return [
     ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
+    ...(isInWork(order) ? secretRows(order) : []),
     ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
-    ...(order.paymentProof ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
+    ...(order.paymentProof?.fileId ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
     [btn('🔄 Yangilash', `a:o:v:${order.id}`), btn('🛒 Buyurtmalar', 'a:o')],
   ];
 }

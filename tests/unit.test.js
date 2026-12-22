@@ -11,6 +11,7 @@ import { formatPrice } from '../src/utils/formatPrice.js';
 import { formatOrderNumber } from '../src/utils/generateOrderNumber.js';
 import { slugify } from '../src/utils/slugify.js';
 import { parseEmoji, parseImageUrl, parsePrice, parseSortOrder, parseText } from '../src/utils/validateInput.js';
+import { createSecretBox } from '../src/utils/secretBox.js';
 
 test('formatting', () => {
   assert.equal(formatPrice(16000), '16\u00A0000\u00A0so‘m');
@@ -124,4 +125,15 @@ test('seed catalog equals the specification', () => {
     const slugs = new Set(game.products.map((product) => slugify(product.name)));
     assert.equal(slugs.size, game.products.length, `${game.name}: seed keys must be unique`);
   }
+});
+
+test('login data only opens with the same bot token and order', () => {
+  const box = createSecretBox('1:token');
+  const sealed = box.seal('parol 123', 'order1:roblox_password');
+  assert.ok(!Buffer.from(sealed, 'base64').toString('latin1').includes('parol'));
+  assert.notEqual(sealed, box.seal('parol 123', 'order1:roblox_password'));
+  assert.equal(box.open(sealed, 'order1:roblox_password'), 'parol 123');
+  assert.equal(box.open(sealed, 'order2:roblox_password'), null);
+  assert.equal(createSecretBox('1:other').open(sealed, 'order1:roblox_password'), null);
+  assert.equal(box.open('broken', 'order1:roblox_password'), null);
 });

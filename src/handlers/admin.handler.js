@@ -25,6 +25,7 @@ const ACTION_LABEL = {
   'product.delete': '🗑 Mahsulot o‘chirildi',
   'order.status': '🛒 Buyurtma holati o‘zgardi',
   'order.payment': '⚠️ To‘lov rad etildi',
+  'order.secret_view': '🔑 Login ma’lumoti ko‘rildi',
   'setting.update': '⚙️ Sozlama o‘zgartirildi',
   'broadcast.start': '📢 Tarqatma boshlandi',
   'broadcast.completed': '📢 Tarqatma yakunlandi',

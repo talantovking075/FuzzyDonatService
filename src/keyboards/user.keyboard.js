@@ -1,3 +1,4 @@
+import { missingSecret, SECRET_FIELDS } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
@@ -47,7 +48,12 @@ export const cancelOrderRows = (order) => [
   [btn('💳 Yo‘q, to‘lovga qaytish', `y:${order.id}`)],
 ];
 
+export const secretRequestRows = (order, key) => [[{ ...btn(`🔑 ${SECRET_FIELDS[key].label}ni kiritish`, `z:${order.id}:${key}`), style: 'primary' }]];
+
+export const secretInputRows = (order) => [[btn('⏭ Keyinroq', `o:${order.id}`)]];
+
 export const orderStatusRows = (order) => [
+  ...(missingSecret(order) && !isUnpaid(order) ? secretRequestRows(order, missingSecret(order)) : []),
   ...(isUnpaid(order)
     ? [[btn('💳 To‘lov qilish / chek yuborish', `y:${order.id}`)], [btn('❌ Buyurtmani bekor qilish', `x:${order.id}`)]]
     : []),

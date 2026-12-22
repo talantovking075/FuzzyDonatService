@@ -1,3 +1,4 @@
+import { missingSecret } from '../config/secretFields.js';
 import { cancelOrderRows, orderStatusRows, paymentRows, unpaidOrderRows } from '../keyboards/user.keyboard.js';
 import { cancelUnpaidOrder, getCustomerOrder, isUnpaid, listUnpaidOrders, submitPaymentProof } from '../services/order.service.js';
 import { getPaymentDetails } from '../services/payment/index.js';
@@ -7,11 +8,17 @@ import { escapeHTML } from '../utils/escapeHTML.js';
 import { formatPrice } from '../utils/formatPrice.js';
 import { render } from '../utils/telegram.js';
 import { customerOrderText } from '../utils/views.js';
+import { askSecret } from './secret.handler.js';
 
 const FLOW = 'payment';
 
-/** Shows where to pay and starts waiting for the receipt. */
+/** Shows where to pay and starts waiting for the receipt. Login data the delivery needs is asked first. */
 export async function showPayment(ctx, order, title = '') {
+  const key = missingSecret(order);
+  if (key) {
+    await askSecret(ctx, order, key, title);
+    return;
+  }
   const details = await getPaymentDetails();
   if (!details) throw new AppError('To‘lov ma’lumotlari hozircha yo‘q. Adminga yozing.');
   const lines = details.split('\n').map((line) => `<code>${escapeHTML(line)}</code>`);
@@ -47,6 +54,12 @@ export function registerPaymentHandlers(bot, { flows, notifier }) {
     const order = await submitPaymentProof(ctx.user._id, orderId, proof);
     endConversation(ctx);
     await notifier.newOrder(order, ctx.user);
+    // Only if the receipt arrived without the conversation, or the login data expired in the meantime.
+    const key = missingSecret(order);
+    if (key) {
+      await askSecret(ctx, order, key, '✅ <b>Chek qabul qilindi!</b> Oxirgi qadam:\n\n');
+      return;
+    }
     await render(ctx, `✅ <b>Chek qabul qilindi!</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
   }
 

@@ -2,7 +2,7 @@ import { AppError } from '../utils/AppError.js';
 
 /**
  * What the customer has to provide so an order can be delivered.
- * Products refer to these by key (Product.requiredFields). None of them is ever a password or a code.
+ * Products refer to these by key (Product.requiredFields). Passwords and codes are in secretFields.js.
  */
 const pattern = (regex, normalize = (value) => value) => (raw) => {
   const value = raw.trim();
