@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createTelegraf } from '../src/config/bot.js';
 import { EnvError, loadEnv } from '../src/config/env.js';
 import { parseCustomerField } from '../src/config/customerFields.js';
 import { rateLimit } from '../src/middlewares/user.middleware.js';
@@ -83,6 +84,11 @@ test('environment validation reports every problem without leaking values', () =
       return true;
     },
   );
+});
+
+test('Telegram is reached over IPv4 only', () => {
+  const bot = createTelegraf({ BOT_TOKEN: 'x', TELEGRAM_API_ROOT: 'https://api.telegram.org' });
+  assert.equal(bot.telegram.options.agent.options.family, 4);
 });
 
 test('rate limit warns once, then stays silent; the admin is exempt', async () => {

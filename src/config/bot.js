@@ -1,12 +1,33 @@
+import https from 'node:https';
 import { Telegraf } from 'telegraf';
+import { logger } from '../utils/logger.js';
 
 export const ALLOWED_UPDATES = ['message', 'callback_query', 'my_chat_member'];
 
 export function createTelegraf(env) {
-  return new Telegraf(env.BOT_TOKEN, {
-    telegram: { apiRoot: env.TELEGRAM_API_ROOT },
+  const bot = new Telegraf(env.BOT_TOKEN, {
+    telegram: {
+      apiRoot: env.TELEGRAM_API_ROOT,
+      // IPv4 only. With both address families Node.js gives each connection attempt just 250 ms, so on hosts
+      // without IPv6 that are far from Telegram requests fail at random with an empty reason.
+      agent: new https.Agent({ family: 4, keepAlive: true, keepAliveMsecs: 10_000 }),
+    },
     handlerTimeout: 60_000,
   });
+
+  // Telegraf silently retries when it cannot fetch updates; without this the logs would look healthy.
+  const callApi = bot.telegram.callApi.bind(bot.telegram);
+  bot.telegram.callApi = async (method, ...args) => {
+    try {
+      return await callApi(method, ...args);
+    } catch (error) {
+      if (method === 'getUpdates' && error.name === 'FetchError') {
+        logger.warn('Telegram is unreachable, retrying', { code: error.code, reason: error.message });
+      }
+      throw error;
+    }
+  };
+  return bot;
 }
 
 /** The "/" command menu. /admin is only shown to the Super Admin. */
