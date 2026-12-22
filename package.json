@@ -1,0 +1,23 @@
+{
+  "name": "fuzzy-pay",
+  "version": "1.0.0",
+  "description": "FUZZY PAY — Telegram bot shop for game top-ups and digital products",
+  "type": "module",
+  "private": true,
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "seed": "node src/seeds/initialProducts.js",
+    "test": "node --test --test-concurrency=4 tests/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.6",
+    "telegraf": "^4.16.3"
+  }
+}

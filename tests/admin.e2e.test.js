@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { ADMIN_ID, createPerson, freshDatabase, seedDatabase, skip, startFakeTelegram, startServer } from './helpers.js';
+
+if (!skip) {
+  let telegram, database, server, db, buyer, admin;
+  const product = (seedKey) => db.collection('products').findOne({ seedKey });
+  const lastLog = () => db.collection('adminlogs').find().sort({ _id: -1 }).next();
+
+  async function order(seedKey, answer) {
+    await buyer.pressData(`b:${(await product(seedKey))._id}`);
+    await buyer.say(answer);
+    await buyer.press('Tasdiqlash');
+    return db.collection('orders').find().sort({ _id: -1 }).next();
+  }
+
+  before(async () => {
+    telegram = await startFakeTelegram();
+    database = await freshDatabase('admin');
+    db = database.db;
+    await seedDatabase(database.uri);
+    server = await startServer({ telegram, uri: database.uri });
+    await server.ready();
+    buyer = createPerson(telegram, { id: 1, username: 'buyer_one' });
+    admin = createPerson(telegram, { id: ADMIN_ID, username: 'shop_admin' });
+    await buyer.say('/start');
+  });
+  after(async () => {
+    assert.equal(await server.stop(), 0, server.output());
+    assert.doesNotMatch(server.output(), / ERROR /, server.output());
+    assert.deepEqual(telegram.problems, []);
+    telegram.close();
+    await database.close();
+  });
+
+  test('/admin opens the panel and warns about unverified prices', async () => {
+    await admin.say('/admin');
+    assert.match(admin.last().text, /ADMIN PANEL/);
+    assert.match(admin.last().text, /69 ta mahsulot narxi tekshirilmagan/);
+    assert.equal(admin.buttons().length, 8);
+  });
+
+  test('price change: confirm, history, log, and old orders keep their price', async () => {
+    const old = await order('pubg-mobile:60-uc', '5123456789');
+    const { _id } = await product('pubg-mobile:60-uc');
+    await admin.pressData('a:p');
+    await admin.press('PUBG Mobile');
+    await admin.press('60 UC');
+    await admin.press('Narxni o‘zgartirish');
+    assert.match(admin.last().text, /Hozirgi narx: <b>13\u00A0000/);
+    await admin.say('12.5');
+    assert.match(admin.last().text, /Narx noto‘g‘ri/);
+    await admin.say('13000');
+    assert.match(admin.last().text, /bir xil/);
+    await admin.say('14 500');
+    assert.match(admin.last().text, /<s>13\u00A0000[^]*14\u00A0500/);
+    assert.equal((await product('pubg-mobile:60-uc')).price, 13000, 'nothing is saved before confirmation');
+    const confirm = admin.data('Ha, o‘zgartirish');
+    await admin.act([admin.pressUpdate(confirm), admin.pressUpdate(confirm)]);
+    assert.equal((await product('pubg-mobile:60-uc')).price, 14500);
+    assert.equal((await product('pubg-mobile:60-uc')).priceVerified, true);
+    const history = await db.collection('pricehistories').find({ productId: _id }).toArray();
+    assert.equal(history.length, 1);
+    assert.deepEqual([history[0].oldPrice, history[0].newPrice, history[0].adminTelegramId], [13000, 14500, ADMIN_ID]);
+    assert.equal((await lastLog()).action, 'product.price');
+    assert.equal((await db.collection('orders').findOne({ _id: old._id })).priceSnapshot, 13000);
+    await admin.pressData(`a:p:h:${_id}`);
+    assert.match(admin.last().text, /13\u00A0000.*14\u00A0500/);
+    await buyer.pressData(`p:${_id}`);
+    assert.match(buyer.last().text, /14\u00A0500/);
+  });
+
+  test('a price that changed meanwhile is not overwritten and leaves no history', async () => {
+    const { _id } = await product('pubg-mobile:120-uc');
+    await admin.pressData(`a:p:e:price:${_id}`);
+    await admin.say('27000');
+    await db.collection('products').updateOne({ _id }, { $set: { price: 26500 } });
+    await admin.press('Ha, o‘zgartirish');
+    assert.match(admin.alert(), /allaqachon o‘zgargan/);
+    assert.equal((await product('pubg-mobile:120-uc')).price, 26500);
+    assert.equal(await db.collection('pricehistories').countDocuments({ productId: _id }), 0);
+  });
+
+  test('order status: valid transitions only, customer is notified', async () => {
+    const { _id } = await db.collection('orders').findOne({ orderNumber: 'FZ-000001' });
+    await admin.pressData('a:o');
+    await admin.press('Kutilmoqda');
+    await admin.press('FZ-000001');
+    await admin.pressData(`a:o:s:${_id}:completed`);
+    assert.match(admin.alert(), /ruxsat yo‘q/);
+    const step = async (label, status) => {
+      await admin.press(label);
+      assert.equal((await db.collection('orders').findOne({ _id })).status, status);
+    };
+    await step('Tasdiqlash', 'confirmed');
+    assert.match(buyer.last().text, /holati o‘zgardi[^]*Tasdiqlangan/);
+    await step('Bajarishni boshlash', 'processing');
+    await admin.press('Bajarildi');
+    assert.match(admin.last().text, /qaytarib bo‘lmaydi/);
+    await step('Ha: ', 'completed');
+    assert.match(buyer.last().text, /Bajarilgan/);
+    await admin.pressData(`a:o:s:${_id}:cancelled`);
+    assert.match(admin.alert(), /ruxsat yo‘q/);
+    const logs = await db.collection('adminlogs').find({ action: 'order.status' }).toArray();
+    assert.deepEqual(logs.map((l) => [l.oldValue, l.newValue]), [['pending', 'confirmed'], ['confirmed', 'processing'], ['processing', 'completed']]);
+  });
+
+  test('two simultaneous status clicks: only one wins', async () => {
+    const { _id } = await order('steam:1-usd', 'gaben');
+    const data = `a:o:s:${_id}:confirmed`;
+    await admin.act([admin.pressUpdate(data), admin.pressUpdate(data)]);
+    assert.equal(await db.collection('adminlogs').countDocuments({ targetId: String(_id) }), 1);
+  });
+
+  test('statistics do not count cancelled orders as sales', async () => {
+    const { _id } = await order('steam:20-usd', 'gaben');
+    await admin.pressData(`a:o:s:${_id}:cancelled`);
+    await admin.pressData('a:s');
+    const text = admin.last().text;
+    assert.match(text, /Mijozlar: <b>1</);
+    assert.match(text, /Jami buyurtmalar: <b>3</);
+    assert.match(text, /Bugungi buyurtmalar: <b>3</);
+    assert.match(text, /Bajarilgan: <b>1</);
+    assert.match(text, /Bekor qilingan: <b>1</);
+    assert.match(text, /qiymati: <b>13\u00A0000/);
+    assert.match(text, /DEMO/);
+  });
+
+  test('games: add, edit, disable, delete; the customer catalog follows', async () => {
+    await admin.pressData('a:g');
+    await admin.press('Kategoriya qo‘shish');
+    await admin.say('Mobile <Legends>');
+    await admin.say('not emoji');
+    assert.match(admin.last().text, /emoji yuboring/);
+    await admin.say('⚔️');
+    await admin.say('-');
+    await admin.press('O‘yin ID');
+    const game = await db.collection('games').findOne({ slug: 'mobile-legends' });
+    assert.equal(game.sortOrder, 8);
+    assert.deepEqual(game.defaultRequiredFields, ['game_id']);
+    await admin.press('Tartib raqami');
+    await admin.say('0');
+    await admin.pressData(`a:g:e:imageUrl:${game._id}`);
+    await admin.say('https://example.com/ml.png');
+    await buyer.pressData('c');
+    assert.match(buyer.buttons()[0].text, /Mobile <Legends>/);
+
+    await admin.pressData(`a:p:add:${game._id}`);
+    await admin.say('100/110 Diamonds');
+    await admin.say('100/110');
+    await admin.press('Paket');
+    await admin.say('25,000');
+    const added = await db.collection('products').findOne({ gameId: game._id });
+    assert.deepEqual([added.amount, added.price, added.requiredFields[0], added.priceVerified], ['100/110', 25000, 'game_id', true]);
+    await buyer.press('Mobile');
+    assert.equal(buyer.last().link_preview_options.url, 'https://example.com/ml.png');
+    assert.match(buyer.last().text, /Mobile &lt;Legends&gt;/);
+    await buyer.press('100/110 Diamonds');
+
+    await admin.pressData(`a:g:off:${game._id}`);
+    await buyer.press('Buyurtma berish');
+    assert.match(buyer.alert(), /sotuvda yo‘q/);
+    await admin.pressData(`a:g:on:${game._id}`);
+    await admin.press('🗑 O‘chirish');
+    await admin.press('Ha, o‘chirish');
+    assert.ok((await db.collection('games').findOne({ _id: game._id })).deletedAt);
+    assert.ok((await db.collection('products').findOne({ gameId: game._id })).deletedAt);
+
+    // The same name can be used again although the deleted category keeps its slug.
+    await admin.press('Kategoriya qo‘shish');
+    for (const text of ['Mobile <Legends>', '⚔️', 'Tavsif']) await admin.say(text);
+    await admin.press('O‘yin ID');
+    assert.equal(await db.collection('games').countDocuments({ slug: /^mobile-legends/ }), 2);
+  });
+
+  test('products: edit, verify, toggle, delete; re-seeding changes nothing', async () => {
+    const { _id, gameId } = await product('roblox:400-500-robux');
+    await admin.pressData(`a:p:e:name:${_id}`);
+    await admin.say('Robux 400/500');
+    await admin.press('tasdiqlash');
+    await admin.press('Turi');
+    await admin.press('Obuna');
+    await admin.press('Mijoz ma’lumoti');
+    await admin.press('Yetkazish');
+    await admin.press('O‘chirib qo‘yish');
+    const edited = await product('roblox:400-500-robux');
+    assert.deepEqual(
+      [edited.name, edited.priceVerified, edited.productType, edited.requiredFields[0], edited.isActive],
+      ['Robux 400/500', true, 'subscription', 'delivery_info', false],
+    );
+    await admin.press('🗑 O‘chirish');
+    await admin.press('Ha, o‘chirish');
+    await admin.press('Barcha narxlarni tasdiqlash');
+    await admin.press('Ha, hammasi');
+    assert.equal(await db.collection('products').countDocuments({ gameId, deletedAt: null, priceVerified: false }), 0);
+
+    const count = await db.collection('products').countDocuments();
+    assert.match(await seedDatabase(database.uri), /0 of 69 products added/);
+    assert.equal(await db.collection('products').countDocuments(), count);
+    assert.ok((await product('roblox:400-500-robux')).deletedAt);
+    assert.equal((await product('pubg-mobile:60-uc')).price, 14500);
+  });
+
+  test('customers and activity log', async () => {
+    await admin.pressData('a:u:0');
+    assert.match(admin.last().text, /Mijozlar<\/b> \(1\)[^]*@buyer_one[^]*<code>1<\/code> · 📦 3/);
+    await admin.pressData('a:l:0');
+    assert.match(admin.last().text, /Mahsulot o‘chirildi/);
+    await admin.press('➡️');
+    assert.match(admin.last().text, /Amallar tarixi/);
+  });
+} else {
+  test('admin panel', { skip });
+}

@@ -1,0 +1,146 @@
+import express from 'express';
+import { createBot } from './bot.js';
+import { ALLOWED_UPDATES, publishCommands } from './config/bot.js';
+import { connectDatabase, disconnectDatabase, isDatabaseReady } from './config/database.js';
+import { loadEnv } from './config/env.js';
+import { createPollingLock } from './services/polling-lock.service.js';
+import { logger } from './utils/logger.js';
+import { sleep } from './utils/sleep.js';
+
+const SHUTDOWN_TIMEOUT_MS = 15_000;
+
+const state = { telegramReady: false, polling: false, stopping: false };
+let server;
+let botApp;
+let lock;
+let pollingDone;
+
+/** The only HTTP endpoint. A new deployment is healthy even while it waits for the old one to stop polling. */
+function startHealthServer(port) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.get('/health', (req, res) => {
+    const healthy = isDatabaseReady() && state.telegramReady && !state.stopping;
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'unavailable',
+      database: isDatabaseReady() ? 'connected' : 'disconnected',
+      bot: state.polling ? 'polling' : 'waiting',
+      uptime: Math.round(process.uptime()),
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server = app.listen(port, (error) => (error ? reject(error) : resolve()));
+  });
+}
+
+/** Checks the token; retries while Telegram is unreachable, gives up at once if the token is wrong. */
+async function connectTelegram(bot) {
+  for (let attempt = 1; !state.stopping; attempt += 1) {
+    try {
+      bot.botInfo = await bot.telegram.getMe();
+      state.telegramReady = true;
+      return;
+    } catch (error) {
+      if ([401, 404].includes(error.response?.error_code)) throw new Error('Telegram rejected BOT_TOKEN');
+      logger.error('Telegram is unreachable, retrying', error);
+      await sleep(Math.min(attempt * 2000, 30_000));
+    }
+  }
+}
+
+/** Keeps long polling alive until shutdown. */
+async function poll(bot) {
+  while (!state.stopping) {
+    try {
+      const polling = bot.launch({ allowedUpdates: ALLOWED_UPDATES });
+      state.polling = true;
+      logger.info(`Bot @${bot.botInfo.username} is polling`);
+      await polling;
+    } catch (error) {
+      const code = error.response?.error_code;
+      if (code === 401) throw new Error('Telegram rejected BOT_TOKEN');
+      if (code === 409) logger.error('Another program is using this BOT_TOKEN (409 Conflict), retrying');
+      else logger.error('Polling stopped unexpectedly, restarting', error);
+    }
+    state.polling = false;
+    if (!state.stopping) await sleep(5000);
+  }
+}
+
+/** Returns false while Telegraf is still launching and cannot be stopped yet. */
+function stopPolling(bot, reason) {
+  try {
+    bot.stop(reason);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function shutdown(reason, exitCode = 0) {
+  if (state.stopping) return;
+  state.stopping = true;
+  logger.info(`Shutting down: ${reason}`);
+  setTimeout(() => {
+    logger.error('Shutdown took too long, forcing exit');
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS).unref();
+
+  try {
+    server?.close();
+    // Stops fetching updates; pollingDone resolves after running handlers finished and the offset is saved.
+    while (state.polling && !stopPolling(botApp.bot, reason)) await sleep(100);
+    await pollingDone?.catch(() => {});
+    await botApp?.broadcaster.stop();
+    if (isDatabaseReady()) await lock?.release();
+    await disconnectDatabase();
+    logger.info('Shutdown complete');
+  } catch (error) {
+    logger.error('Error during shutdown', error);
+  }
+  process.exit(exitCode);
+}
+
+async function main() {
+  const env = loadEnv();
+  botApp = createBot(env);
+  const { bot, notifier, broadcaster } = botApp;
+
+  await startHealthServer(env.PORT);
+  logger.info(`Health check is listening on port ${env.PORT}`);
+  await connectDatabase(env.MONGODB_URI);
+  await connectTelegram(bot);
+
+  lock = createPollingLock();
+  const acquired = await lock.acquire(() => state.stopping);
+  if (!acquired || state.stopping) return;
+  lock.keepAlive(() => shutdown('polling lock was taken over by another instance', 1));
+
+  pollingDone = poll(bot);
+  pollingDone.catch((error) => {
+    logger.error('Polling failed', error);
+    shutdown('polling failed', 1);
+  });
+
+  // Not essential for serving customers, so failures are only logged.
+  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders()];
+  for (const result of await Promise.allSettled(followUps)) {
+    if (result.status === 'rejected') logger.warn('Startup task failed', { reason: result.reason.message });
+  }
+}
+
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.on('unhandledRejection', (error) => {
+  logger.error('Unhandled rejection', error);
+  shutdown('unhandled rejection', 1);
+});
+process.on('uncaughtException', (error) => {
+  logger.error('Uncaught exception', error);
+  shutdown('uncaught exception', 1);
+});
+
+main().catch((error) => {
+  logger.error('Startup failed', error);
+  shutdown('startup failed', 1);
+});
