@@ -3,6 +3,7 @@ import { createBot } from './bot.js';
 import { ALLOWED_UPDATES, publishCommands } from './config/bot.js';
 import { connectDatabase, disconnectDatabase, isDatabaseReady } from './config/database.js';
 import { loadEnv } from './config/env.js';
+import { seed } from './seeds/initialProducts.js';
 import { createPollingLock } from './services/polling-lock.service.js';
 import { logger } from './utils/logger.js';
 import { sleep } from './utils/sleep.js';
@@ -77,6 +78,16 @@ function stopPolling(bot, reason) {
   }
 }
 
+/** Fills an empty catalog, so the shop works without running the seed script by hand. */
+async function prepareCatalog() {
+  try {
+    const { created, verified, total } = await seed();
+    logger.info(`Catalog is ready: ${created} of ${total} products added, ${verified} prices confirmed`);
+  } catch (error) {
+    logger.error('The catalog could not be prepared', error);
+  }
+}
+
 async function shutdown(reason, exitCode = 0) {
   if (state.stopping) return;
   state.stopping = true;
@@ -116,6 +127,8 @@ async function main() {
   if (!acquired || state.stopping) return;
   lock.keepAlive(() => shutdown('polling lock was taken over by another instance', 1));
 
+  await prepareCatalog();
+  if (state.stopping) return;
   pollingDone = poll(bot);
   pollingDone.catch((error) => {
     logger.error('Polling failed', error);

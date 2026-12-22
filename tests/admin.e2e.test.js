@@ -20,9 +20,9 @@ if (!skip) {
     db = database.db;
     await seedDatabase(database.uri);
     assert.equal(await db.collection('products').countDocuments({ priceVerified: true }), 69);
-    await db.collection('products').updateMany({}, { $set: { priceVerified: false } });
     server = await startServer({ telegram, uri: database.uri });
     await server.ready();
+    await db.collection('products').updateMany({}, { $set: { priceVerified: false } });
     buyer = createPerson(telegram, { id: 1, username: 'buyer_one' });
     admin = createPerson(telegram, { id: ADMIN_ID, username: 'shop_admin' });
     await buyer.say('/start');

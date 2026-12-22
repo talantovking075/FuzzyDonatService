@@ -45,6 +45,28 @@ test('only one instance polls; the next one takes over after shutdown, drafts su
   await close();
 });
 
+test('a first start with an empty database fills the catalog; a restart adds nothing', { skip }, async () => {
+  const telegram = await startFakeTelegram();
+  const { uri, db, close } = await freshDatabase('empty');
+  const first = await startServer({ telegram, uri });
+  await first.ready();
+  const person = createPerson(telegram, { id: 1 });
+  await person.pressData('c');
+  assert.equal(person.buttons().length, 8, '7 categories and the main menu');
+  await person.press('Brawl Stars');
+  assert.ok(person.data('30 Gems'));
+  await db.collection('games').updateOne({ slug: 'steam' }, { $set: { isActive: false, deletedAt: new Date() } });
+  assert.equal(await first.stop(), 0, first.output());
+  const second = await startServer({ telegram, uri });
+  await second.ready();
+  assert.match(second.output(), /0 of 69 products added/);
+  await person.pressData('c');
+  assert.equal(person.buttons().length, 7, 'a deleted category does not come back');
+  assert.equal(await second.stop(), 0, second.output());
+  telegram.close();
+  await close();
+});
+
 test('unexpected Telegram errors do not stop the bot; the token never reaches the logs', { skip }, async () => {
   const telegram = await startFakeTelegram();
   const { uri, close } = await freshDatabase('errors');

@@ -25,10 +25,6 @@ cp .env.example .env
 Fill in `.env`, then:
 
 ```bash
-npm run seed
-```
-
-```bash
 npm run dev
 ```
 
@@ -44,7 +40,7 @@ npm run dev
 | --- | --- |
 | `npm run dev` | Start and restart on file changes |
 | `npm start` | Start |
-| `npm run seed` | Add missing categories and products. Never changes a price, safe to repeat |
+| `npm run seed` | Add missing categories and products. Never changes a price. The bot does the same on every start, so this is optional |
 | `npm test` | Tests. The end-to-end part needs `TEST_MONGODB_URI`, a throwaway replica set (it creates and drops `fuzzy_pay_test_*` databases) |
 
 A local MongoDB must run as a replica set, because price and status changes use transactions. Atlas always does.
@@ -55,7 +51,7 @@ A local MongoDB must run as a replica set, because price and status changes use 
 
 1. Push this repository to GitHub and create a Railway service from it.
 2. Set `BOT_TOKEN`, `MONGODB_URI`, `ADMIN_TELEGRAM_ID` and `NODE_ENV=production` in **Variables**. Railway sets `PORT` itself.
-3. Deploy. `railway.json` seeds the catalog before each deployment, starts the bot and configures the `/health` check.
+3. Deploy. `railway.json` starts the bot and configures the `/health` check. On its first start the bot fills the catalog itself.
 4. Recommended: in the service's deploy settings give the old deployment about 20 seconds to drain, so it can shut down cleanly.
 
 Keep **one replica**. If two instances overlap anyway (during every deployment), a lock in MongoDB makes the new one wait
