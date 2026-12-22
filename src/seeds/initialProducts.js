@@ -5,9 +5,10 @@ import { Game, Product, Setting } from '../models/index.js';
 import { logger } from '../utils/logger.js';
 import { slugify } from '../utils/slugify.js';
 
-// Prices were supplied as screenshots. Every seeded product has priceVerified: false, and the shop owner
-// has to confirm it in the admin panel before real sales.
-//
+// The prices were supplied as screenshots and checked by the project owner on 2026-12-22. After changing prices
+// below, set this to false until they are checked again; the admin panel then marks the new products with a warning.
+const PRICES_CHECKED = true;
+
 // Not included: Standoff 2 "Battle Pass" (standalone). Its price is not confirmed.
 
 /** [amount, price] packages that are named "<amount> <unit>". */
@@ -92,6 +93,7 @@ const SETTINGS = {
 /** Adds only what is missing, so it never overwrites changes made by the admin and is safe to repeat. */
 export async function seed() {
   let created = 0;
+  let verified = 0;
   for (const [index, { products, requiredFields, ...game }] of CATALOG.entries()) {
     const slug = slugify(game.name);
     const gameDoc = await Game.findOneAndUpdate(
@@ -101,28 +103,36 @@ export async function seed() {
     );
     // Do not bring products back into a category that the admin deleted.
     if (gameDoc.deletedAt) continue;
+    const seedKey = (product) => `${slug}:${slugify(product.name)}`;
     const result = await Product.bulkWrite(
       products.map((product) => ({
         updateOne: {
-          filter: { seedKey: `${slug}:${slugify(product.name)}` },
-          update: { $setOnInsert: { ...product, gameId: gameDoc._id, requiredFields, priceVerified: false } },
+          filter: { seedKey: seedKey(product) },
+          update: { $setOnInsert: { ...product, gameId: gameDoc._id, requiredFields, priceVerified: PRICES_CHECKED } },
           upsert: true,
         },
       })),
     );
     created += result.upsertedCount;
+    if (!PRICES_CHECKED) continue;
+    // Products that were seeded before the check. Only the checked price itself is confirmed.
+    const confirmed = await Product.updateMany(
+      { priceVerified: false, $or: products.map((product) => ({ seedKey: seedKey(product), price: product.price })) },
+      { $set: { priceVerified: true } },
+    );
+    verified += confirmed.modifiedCount;
   }
   for (const [key, value] of Object.entries(SETTINGS)) {
     await Setting.updateOne({ key }, { $setOnInsert: { value } }, { upsert: true });
   }
-  return { created, total: CATALOG.reduce((sum, game) => sum + game.products.length, 0) };
+  return { created, verified, total: CATALOG.reduce((sum, game) => sum + game.products.length, 0) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     await connectDatabase(loadEnv(['MONGODB_URI']).MONGODB_URI);
-    const { created, total } = await seed();
-    logger.info(`Seed finished: ${created} of ${total} products added, existing ones were left unchanged`);
+    const { created, verified, total } = await seed();
+    logger.info(`Seed finished: ${created} of ${total} products added, ${verified} prices confirmed`);
   } catch (error) {
     logger.error('Seed failed', error);
     process.exitCode = 1;

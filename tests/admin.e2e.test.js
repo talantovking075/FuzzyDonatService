@@ -19,6 +19,8 @@ if (!skip) {
     database = await freshDatabase('admin');
     db = database.db;
     await seedDatabase(database.uri);
+    assert.equal(await db.collection('products').countDocuments({ priceVerified: true }), 69);
+    await db.collection('products').updateMany({}, { $set: { priceVerified: false } });
     server = await startServer({ telegram, uri: database.uri });
     await server.ready();
     buyer = createPerson(telegram, { id: 1, username: 'buyer_one' });
@@ -195,10 +197,14 @@ if (!skip) {
     assert.equal(await db.collection('products').countDocuments({ gameId, deletedAt: null, priceVerified: false }), 0);
 
     const count = await db.collection('products').countDocuments();
+    await db.collection('products').updateOne({ seedKey: 'steam:5-usd' }, { $set: { price: 76000 } });
     assert.match(await seedDatabase(database.uri), /0 of 69 products added/);
     assert.equal(await db.collection('products').countDocuments(), count);
     assert.ok((await product('roblox:400-500-robux')).deletedAt);
     assert.equal((await product('pubg-mobile:60-uc')).price, 14500);
+    assert.equal((await product('steam:10-usd')).priceVerified, true, 'the checked price is confirmed');
+    const changed = await product('steam:5-usd');
+    assert.deepEqual([changed.price, changed.priceVerified], [76000, false], 'another price is neither reset nor confirmed');
   });
 
   test('customers and activity log', async () => {

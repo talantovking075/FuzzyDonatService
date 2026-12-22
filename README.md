@@ -44,7 +44,7 @@ npm run dev
 | --- | --- |
 | `npm run dev` | Start and restart on file changes |
 | `npm start` | Start |
-| `npm run seed` | Add missing categories and products. Never overwrites admin changes, safe to repeat |
+| `npm run seed` | Add missing categories and products. Never changes a price, safe to repeat |
 | `npm test` | Tests. The end-to-end part needs `TEST_MONGODB_URI`, a throwaway replica set (it creates and drops `fuzzy_pay_test_*` databases) |
 
 A local MongoDB must run as a replica set, because price and status changes use transactions. Atlas always does.
@@ -64,8 +64,8 @@ the bot locally with the production token.
 
 ## Before real sales
 
-- The seeded prices were copied from screenshots. Every product is marked ⚠️ until you confirm or change its price in
-  `/admin` → 📦 Mahsulotlar.
+- The seeded prices were checked by the project owner on 2026-12-22. Prices that nobody checked are marked ⚠️ in
+  `/admin` → 📦 Mahsulotlar, where the admin can confirm or change them.
 - The standalone Standoff 2 **Battle Pass** is not in the catalog, because its price is not confirmed. Add it in the admin panel.
 - The "Biz haqimizda" text is the `about_text` value in the `settings` collection.
 

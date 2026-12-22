@@ -16,7 +16,7 @@ const productSchema = new mongoose.Schema(
       validate: { validator: (fields) => fields.length > 0, message: 'At least one customer field is required' },
     },
     isActive: { type: Boolean, default: true },
-    // Seeded prices come from screenshots: false until the shop owner confirms or changes them.
+    // False until somebody checked the price; the admin panel shows a warning.
     priceVerified: { type: Boolean, default: false },
     // Identifies seeded products so that re-seeding never duplicates or overwrites them.
     seedKey: { type: String, immutable: true },
