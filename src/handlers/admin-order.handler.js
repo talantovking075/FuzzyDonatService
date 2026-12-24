@@ -1,7 +1,7 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
 import { adminOrderRows, confirmRows, loginCheckRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
 import { canAskApproval, canAskTelegram } from '../config/secretFields.js';
-import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders, rejectPayment } from '../services/order.service.js';
+import { changeOrderStatus, countOrdersByStatus, getOrder, isUnpaid, listOrders, rejectPayment } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
 import { render } from '../utils/telegram.js';
 import { adminOrderText } from '../utils/views.js';
@@ -49,6 +49,20 @@ export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
   }
 
   bot.action(/^a:o:n:([a-f\d]{24})$/, async (ctx) => announce(ctx, await rejectPayment(ctx.match[1], env.ADMIN_TELEGRAM_ID)));
+
+  bot.action(/^a:o:mc:([a-f\d]{24})$/, async (ctx) => {
+    const order = await getOrder(ctx.match[1]);
+    if (!isUnpaid(order)) throw new AppError('Bu buyurtma allaqachon tasdiqlangan yoki to‘langan.');
+    await render(
+      ctx,
+      `${adminOrderText(order, order.userId)}\n\n⚠️ Mijoz hali chek yubormadi. Pul boshqa yo‘l bilan tushganiga ishonchingiz komil bo‘lsagina qo‘lda tasdiqlang — buyurtma «Tasdiqlangan» bo‘lib, ish tugmalari ochiladi.`,
+      confirmRows('✅ Ha, pul tushdi', `a:o:MC:${order.id}`, `a:o:v:${order.id}`),
+    );
+  });
+
+  bot.action(/^a:o:MC:([a-f\d]{24})$/, async (ctx) => {
+    await announce(ctx, await changeOrderStatus(ctx.match[1], ORDER_STATUS.CONFIRMED, env.ADMIN_TELEGRAM_ID, { manual: true }));
+  });
 
   bot.action(new RegExp(`^a:o:s:([a-f\\d]{24}):${STATUS}$`), async (ctx) => {
     const [, id, next] = ctx.match;

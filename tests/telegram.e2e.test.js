@@ -96,6 +96,24 @@ if (!skip) {
     assert.match(buyer.last().text, /baholang/);
   });
 
+  test('the admin can confirm an unpaid order by hand, then work on it', async () => {
+    const buyer = createPerson(telegram, { id: (nextId += 1) });
+    await buyer.startOrder((await product('pubg-mobile:60-uc'))._id);
+    await buyer.say('5123456789');
+    await buyer.press('Tasdiqlash');
+    const o = await orders().find().sort({ _id: -1 }).next();
+    assert.equal(o.paymentStatus, 'awaiting', 'no receipt yet');
+    await admin.pressData(`a:o:v:${o._id}`);
+    assert.ok(admin.buttons().some((b) => /qo‘lda tasdiqlash/.test(b.text)));
+    await admin.press('qo‘lda tasdiqlash');
+    assert.match(admin.last().text, /chek yubormadi/);
+    await admin.press('Ha, pul tushdi');
+    const done = await reload(o);
+    assert.deepEqual([done.status, done.paymentStatus], ['confirmed', 'paid']);
+    assert.match(buyer.last().text, /holati o‘zgardi[^]*Tasdiqlangan/);
+    assert.ok(admin.buttons().some((b) => /Bajarildi/.test(b.text)), 'the work buttons are now open');
+  });
+
   test('a completed order erases the phone, the code and the password', async () => {
     const { buyer, order } = await inWork('telegram-stars:50-stars');
     await admin.pressData(`a:o:tg:${order._id}`);

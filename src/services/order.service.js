@@ -222,7 +222,7 @@ export async function getOrder(id) {
 }
 
 /** Atomic status change: two simultaneous clicks cannot both succeed. */
-export async function changeOrderStatus(id, nextStatus, adminId) {
+export async function changeOrderStatus(id, nextStatus, adminId, { manual = false } = {}) {
   const allowedFrom = Object.keys(ORDER_TRANSITIONS).filter((from) => ORDER_TRANSITIONS[from].includes(nextStatus));
   await withTransaction(async (session) => {
     const current = await Order.findOne({ _id: id, status: { $in: allowedFrom } }).session(session);
@@ -230,7 +230,8 @@ export async function changeOrderStatus(id, nextStatus, adminId) {
     const update = { status: nextStatus, ...(isFinal && ERASED) };
     // Accepting an order that needs payment means: the admin has seen the money.
     if (nextStatus === ORDER_STATUS.CONFIRMED && current && current.paymentStatus !== PAYMENT_STATUS.DEMO) {
-      if (current.paymentStatus !== PAYMENT_STATUS.REVIEW) throw new AppError('Mijoz hali to‘lov chekini yubormagan.');
+      // A manual confirmation is the admin vouching that the money arrived another way, without a receipt.
+      if (!manual && current.paymentStatus !== PAYMENT_STATUS.REVIEW) throw new AppError('Mijoz hali to‘lov chekini yubormagan.');
       update.paymentStatus = PAYMENT_STATUS.PAID;
     }
     const before =
