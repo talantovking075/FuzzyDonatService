@@ -1,4 +1,4 @@
-import { RECEIPT_MAX_AGE_MS } from '../config/constants.js';
+import { ORDER_STATUS, RECEIPT_MAX_AGE_MS } from '../config/constants.js';
 import { LOGIN_APPROVAL, SECRET_FIELDS } from '../config/secretFields.js';
 import { adminOrderRows, adminReviewRows, approvalAnsweredRows, secretMissingRows, secretReceivedRows, waitingReceiptRows } from '../keyboards/admin.keyboard.js';
 import { approvalRows, noCodeRows, orderStatusRows, ratingRows, secretRequestRows } from '../keyboards/user.keyboard.js';
@@ -148,7 +148,11 @@ Admin hozir buyurtmangizni bajarish uchun Roblox akkauntingizga kiryapti. Telefo
     orderStatusChanged: (order) =>
       send(
         order.userId.telegramId,
-        `🔔 <b>Buyurtmangiz holati o‘zgardi</b>\n\n${customerOrderText(order)}`,
+        `${
+          order.status === ORDER_STATUS.COMPLETED
+            ? '🎉 <b>Buyurtmangiz bajarildi!</b>\n\n✅ Iltimos, akkauntingizni yoki mahsulotni tekshirib ko‘ring.'
+            : '🔔 <b>Buyurtmangiz holati o‘zgardi</b>'
+        }\n\n${customerOrderText(order)}`,
         orderStatusRows(order),
       ),
 

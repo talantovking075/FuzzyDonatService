@@ -85,6 +85,17 @@ if (!skip) {
     assert.ok(admin.data('Kod/parolni qayta so‘rash'), 'the pair can be asked again');
   });
 
+  test('the admin can finish a confirmed order directly, and the customer is told to check it', async () => {
+    const { buyer, order } = await inWork('telegram-stars:50-stars');
+    assert.ok(admin.buttons().some((b) => /Bajarildi/.test(b.text)), 'offered without starting processing first');
+    await admin.press('Bajarildi');
+    assert.match(admin.last().text, /qaytarib bo‘lmaydi/);
+    await admin.press('Ha: ');
+    assert.equal((await reload(order)).status, 'completed');
+    assert.match(buyer.messages().at(-2).text, /bajarildi[^]*tekshir/i);
+    assert.match(buyer.last().text, /baholang/);
+  });
+
   test('a completed order erases the phone, the code and the password', async () => {
     const { buyer, order } = await inWork('telegram-stars:50-stars');
     await admin.pressData(`a:o:tg:${order._id}`);

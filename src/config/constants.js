@@ -57,7 +57,7 @@ export const ORDER_STATUS_LABEL = Object.freeze({
 /** The only allowed status changes. Completed and cancelled orders are final. */
 export const ORDER_TRANSITIONS = Object.freeze({
   pending: ['confirmed', 'cancelled'],
-  confirmed: ['processing', 'cancelled'],
+  confirmed: ['processing', 'completed', 'cancelled'],
   processing: ['completed', 'cancelled'],
   completed: [],
   cancelled: [],
