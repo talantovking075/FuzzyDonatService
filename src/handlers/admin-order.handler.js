@@ -55,8 +55,8 @@ export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
     if (!isUnpaid(order)) throw new AppError('Bu buyurtma allaqachon tasdiqlangan yoki to‘langan.');
     await render(
       ctx,
-      `${adminOrderText(order, order.userId)}\n\n⚠️ Mijoz hali chek yubormadi. Pul boshqa yo‘l bilan tushganiga ishonchingiz komil bo‘lsagina qo‘lda tasdiqlang — buyurtma «Tasdiqlangan» bo‘lib, ish tugmalari ochiladi.`,
-      confirmRows('✅ Ha, pul tushdi', `a:o:MC:${order.id}`, `a:o:v:${order.id}`),
+      `${adminOrderText(order, order.userId)}\n\n🛠 <b>Buyurtma bilan ishlashni boshlaysizmi?</b>\nBuyurtma «Tasdiqlangan» bo‘ladi va kod/parol so‘rash hamda yetkazish tugmalari ochiladi.\n\n⚠️ Mijoz hali chek yubormagan. Shuni «to‘langan» deb belgilaymiz, shuning uchun pul tushganiga ishonch hosil qiling.`,
+      confirmRows('🛠 Ha, ishlashni boshlayman', `a:o:MC:${order.id}`, `a:o:v:${order.id}`),
     );
   });
 

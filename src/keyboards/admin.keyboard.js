@@ -116,7 +116,7 @@ export function adminOrderRows(order) {
   const label = (next) => (inReview && next === ORDER_STATUS.CONFIRMED ? '✅ Pul tushdi, tasdiqlash' : STATUS_ACTION[next]);
   return [
     ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
-    ...(isUnpaid(order) ? [[btn('✅ Pul tushdi, qo‘lda tasdiqlash', `a:o:mc:${order.id}`)]] : []),
+    ...(isUnpaid(order) ? [[btn('🛠 Buyurtma bilan ishlash', `a:o:mc:${order.id}`)]] : []),
     ...(isInWork(order) ? secretRows(order) : []),
     ...(canAskApproval(order) ? [[loginCheckButton(order)]] : []),
     ...(canAskTelegram(order) ? [[telegramLoginButton(order)]] : []),

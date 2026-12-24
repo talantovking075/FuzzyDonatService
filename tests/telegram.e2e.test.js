@@ -104,10 +104,10 @@ if (!skip) {
     const o = await orders().find().sort({ _id: -1 }).next();
     assert.equal(o.paymentStatus, 'awaiting', 'no receipt yet');
     await admin.pressData(`a:o:v:${o._id}`);
-    assert.ok(admin.buttons().some((b) => /qo‘lda tasdiqlash/.test(b.text)));
-    await admin.press('qo‘lda tasdiqlash');
-    assert.match(admin.last().text, /chek yubormadi/);
-    await admin.press('Ha, pul tushdi');
+    assert.ok(admin.buttons().some((b) => /Buyurtma bilan ishlash/.test(b.text)));
+    await admin.press('Buyurtma bilan ishlash');
+    assert.match(admin.last().text, /chek yubormagan/);
+    await admin.press('ishlashni boshlayman');
     const done = await reload(o);
     assert.deepEqual([done.status, done.paymentStatus], ['confirmed', 'paid']);
     assert.match(buyer.last().text, /holati o‘zgardi[^]*Tasdiqlangan/);
