@@ -8,6 +8,8 @@ import { customerOrderText } from '../utils/views.js';
 import { showPayment } from './payment.handler.js';
 
 const FLOW = 'secret';
+/** While these conversations wait for something else, a requested code is still recognized. */
+const SIDE_FLOWS = ['payment', 'review'];
 
 /** Asks the customer for login data. They are told who sees it and what happens to it. */
 export async function askSecret(ctx, order, key, title = '') {
@@ -19,7 +21,7 @@ ${SECRET_FIELDS[key].prompt}
 
 🔐 Ma’lumot shifrlab saqlanadi, uni faqat admin ko‘radi. Buyurtma tugashi bilan o‘chiriladi, yuborgan xabaringiz ham chatdan o‘chadi.
 ⚠️ Buyurtma bajarilgach, parolingizni almashtirib qo‘ying.`,
-    secretInputRows(order),
+    secretInputRows(order, key),
   );
   setConversation(ctx, FLOW, { orderId: order.id, key });
 }
@@ -29,8 +31,8 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
   async function accept(ctx, orderId, key, text) {
     const order = await secrets.save(ctx.user._id, orderId, key, text);
     const title = '✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n';
-    // Text sent while the receipt of another order is awaited must not end that conversation.
-    if (ctx.session?.flow !== 'payment') endConversation(ctx);
+    // A code sent while something else is awaited must not end that conversation.
+    if (!SIDE_FLOWS.includes(ctx.session?.flow)) endConversation(ctx);
     if (isUnpaid(order)) {
       // The admin hears about the order once the receipt arrives.
       await showPayment(ctx, order, title);
@@ -58,11 +60,11 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
   });
 
   // Customers often type the requested code right away instead of pressing the button first, or come back after
-  // leaving the form. While a receipt is awaited, text cannot be anything else either.
+  // leaving the form.
   bot.on('message', async (ctx, next) => {
     const text = ctx.message.text;
     const flow = ctx.session?.flow;
-    if (!text || text.startsWith('/') || (flow && flow !== 'payment')) return next();
+    if (!text || text.startsWith('/') || (flow && !SIDE_FLOWS.includes(flow))) return next();
     const wanted = await secrets.findRequested(ctx.user._id, text);
     const codes = wanted.filter(({ key }) => SECRET_FIELDS[key].recognizable);
     const candidates = codes.length > 0 ? codes : flow ? [] : wanted;
@@ -76,6 +78,18 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
     // Any text could be a password, so the customer is asked to send it once more on purpose.
     if (!SECRET_FIELDS[key].recognizable) return askSecret(ctx, order, key);
     return accept(ctx, order.id, key, text);
+  });
+
+  bot.action(/^w:([a-f\d]{24}):no:(\w+)$/, async (ctx) => {
+    const [, id, key] = ctx.match;
+    const order = await secrets.reportMissing(ctx.user._id, id, key);
+    await render(
+      ctx,
+      `📨 <b>Adminga xabar berdik.</b>
+
+U boshqa usulni tanlaydi yoki qayta so‘raydi. Shu orada kodni topsangiz, shu yerga yozing.`,
+      orderStatusRows(order),
+    );
   });
 
   // --- Approving the login on the customer's phone

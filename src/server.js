@@ -118,6 +118,7 @@ async function shutdown(reason, exitCode = 0) {
     await pollingDone?.catch(() => {});
     botApp?.secrets.stopCleanup();
     botApp?.notifier.stopRetrying();
+    await botApp?.reminders.stop();
     await botApp?.broadcaster.stop();
     if (isDatabaseReady()) await lock?.release();
     await disconnectDatabase();
@@ -131,7 +132,7 @@ async function shutdown(reason, exitCode = 0) {
 async function main() {
   const env = loadEnv();
   botApp = createBot(env);
-  const { bot, notifier, broadcaster, secrets } = botApp;
+  const { bot, notifier, broadcaster, reminders, secrets } = botApp;
 
   await startHealthServer(env.PORT);
   logger.info(`Health check is listening on port ${env.PORT}`);
@@ -151,6 +152,8 @@ async function main() {
     logger.error('Polling failed', error);
     shutdown('polling failed', 1);
   });
+
+  reminders.start();
 
   // Not essential for serving customers, so failures are only logged.
   const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders().finally(() => notifier.startRetrying()), secrets.startCleanup()];

@@ -11,6 +11,7 @@ import { registerHistoryHandlers } from './handlers/history.handler.js';
 import { registerOrderHandlers } from './handlers/order.handler.js';
 import { registerPaymentHandlers } from './handlers/payment.handler.js';
 import { registerProductHandlers } from './handlers/product.handler.js';
+import { registerAdminReviewHandlers, registerReviewHandlers } from './handlers/review.handler.js';
 import { registerAdminRulesHandlers, registerRulesHandlers } from './handlers/rules.handler.js';
 import { registerSecretHandlers } from './handlers/secret.handler.js';
 import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js';
@@ -20,6 +21,7 @@ import { session } from './middlewares/session.middleware.js';
 import { loadUser, oneAtATime, privateChatsOnly, rateLimit, rejectBanned, trackBlocking } from './middlewares/user.middleware.js';
 import { createBroadcastService } from './services/broadcast.service.js';
 import { createNotificationService } from './services/notification.service.js';
+import { createReminderService } from './services/reminder.service.js';
 import { createSecretService } from './services/secret.service.js';
 import { AppError } from './utils/AppError.js';
 import { endConversation } from './utils/conversation.js';
@@ -33,6 +35,7 @@ export function createBot(env) {
   // Conversation name -> { handle(ctx, text), anyMessage?, rawText? }. Names starting with "admin:" are admin-only.
   const flows = new Map();
   const secrets = createSecretService({ telegram: bot.telegram, adminId, botToken: env.BOT_TOKEN, notifier });
+  const reminders = createReminderService({ notifier });
   const deps = { env, flows, notifier, broadcaster, secrets };
 
   bot.catch(handleUnexpectedError);
@@ -50,6 +53,7 @@ export function createBot(env) {
   registerSecretHandlers(bot, deps);
   registerHistoryHandlers(bot, deps);
   registerRulesHandlers(bot);
+  registerReviewHandlers(bot, deps);
   registerAdminHandlers(bot, deps);
   registerAdminCustomerHandlers(bot, deps);
   registerAdminGameHandlers(bot, deps);
@@ -58,6 +62,7 @@ export function createBot(env) {
   registerAdminStatisticsHandlers(bot, deps);
   registerAdminPaymentHandlers(bot, deps);
   registerAdminRulesHandlers(bot, deps);
+  registerAdminReviewHandlers(bot, deps);
 
   bot.action('noop', () => {});
   bot.on('callback_query', () => {
@@ -79,5 +84,5 @@ export function createBot(env) {
     await flow.handle(ctx, text);
   });
 
-  return { bot, notifier, broadcaster, secrets };
+  return { bot, notifier, broadcaster, reminders, secrets };
 }

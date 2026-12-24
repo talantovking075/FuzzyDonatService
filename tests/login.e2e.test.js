@@ -126,7 +126,8 @@ if (!skip) {
   test('Roblox: the customer is asked to approve the login and the admin hears the answer once', async () => {
     const { buyer, order: item } = await roblox();
     await admin.pressData(`a:o:v:${item._id}`);
-    await admin.press('«Approve» bosishini so‘rash');
+    await admin.press('Roblox tasdiqlash so‘rayapti');
+    await admin.press('«Approve» kutyapti');
     assert.match(admin.last().text, /Approve: ⏳/);
     assert.equal(buyer.last().method, 'sendPhoto');
     assert.match(buyer.last().text, new RegExp(`${item.orderNumber}[^]*Approve[^]*Deny`));
@@ -134,7 +135,7 @@ if (!skip) {
     await buyer.press('oyna chiqmadi');
     assert.match(buyer.last().text, /qayta oching/);
     assert.match(admin.last().text, /oynasi chiqmadi/);
-    assert.ok(admin.data('Roblox kod so‘rash'));
+    assert.ok(admin.data('Boshqa usulni tanlash'));
     await buyer.press('Approve»ni bosdim');
     assert.match(buyer.last().text, /Rahmat/);
     const count = toAdmin().length;
@@ -144,6 +145,48 @@ if (!skip) {
     await admin.press('Buyurtmani ochish');
     assert.match(admin.last().text, /Approve: ✅/);
     assert.ok(await db.collection('adminlogs').findOne({ action: 'order.login_approval', targetId: String(item._id) }));
+  });
+
+  test('Roblox: the admin picks the kind of code; only one is asked for at a time', async () => {
+    const { buyer, order: item } = await roblox();
+    await admin.pressData(`a:o:v:${item._id}`);
+    assert.doesNotMatch(admin.last().text, /authenticator|zaxira/);
+    await admin.press('Roblox tasdiqlash so‘rayapti');
+    assert.match(admin.last().text, /Passkey/);
+    await admin.press('Emailga kod');
+    assert.match(buyer.last().text, /Spam/);
+    await buyer.press('Kod kelmadi');
+    assert.match(buyer.last().text, /Adminga xabar berdik/);
+    assert.match(admin.last().text, /Roblox email kod» kelmadi/);
+    const count = toAdmin().length;
+    await buyer.pressData(`w:${item._id}:no:roblox_code`);
+    assert.equal(toAdmin().length, count, 'reported once');
+
+    await admin.press('Boshqa usulni tanlash');
+    await admin.press('Authenticator');
+    assert.match(admin.last().text, /authenticator kod: ⏳/);
+    assert.doesNotMatch(admin.last().text, /email kod/);
+    assert.match(buyer.last().text, /Google Authenticator/);
+    await buyer.pressData(`w:${item._id}:no:roblox_code`);
+    assert.match(buyer.alert(), /eskirgan/);
+    await buyer.say('123456');
+    assert.deepEqual((await keys(item)).sort(), ['roblox_app_code', 'roblox_password']);
+    await admin.press('ko‘rish');
+    assert.match(admin.last().text, /123456<\/code>\n🕒 hozirgina/);
+
+    await ask(item, 'roblox_backup_code');
+    assert.match(buyer.last().text, /bittasini/);
+    await buyer.press('Roblox zaxira kodni kiritish');
+    await buyer.say('1e3 4b6 7a9 2c4 5d6 8f0');
+    assert.match(buyer.last().text, /Faqat bitta/);
+    await buyer.say('1e3 4b6 7a9');
+    assert.ok((await keys(item)).includes('roblox_backup_code'));
+    const other = await brawl();
+    await admin.pressData(`a:o:h:${other.order._id}`);
+    assert.match(admin.alert(), /Roblox buyurtmasida/);
+    await ask(other.order, 'supercell_code');
+    await other.buyer.press('Kod kelmadi');
+    assert.ok(admin.data('Qayta so‘rash'));
   });
 
   test('the approval survives navigation, does not end a form, expires and is protected', async () => {

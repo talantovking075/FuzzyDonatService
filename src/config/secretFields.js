@@ -8,6 +8,12 @@ const sixDigits = (raw) => {
   return found.length === 1 ? found[0][1] + found[0][2] : null;
 };
 
+/** One saved Roblox backup code. Its exact format is not documented, so only the length and the characters are checked. */
+const backupCode = (raw) => {
+  const code = raw.replace(/[\s-]/g, '');
+  return /^(?=.*\d)[A-Za-z\d]{8,12}$/.test(code) ? code : null;
+};
+
 /**
  * Login data some deliveries need. Unlike customerFields these values are encrypted, never appear in order
  * texts, logs or the session, expire on their own and are erased as soon as the order is finished.
@@ -24,16 +30,46 @@ export const SECRET_FIELDS = Object.freeze({
     error: 'Parol 6–100 ta belgidan iborat bo‘lishi kerak.',
     parse: (raw) => (/^[^\n]{6,100}$/.test(raw.trim()) ? raw.trim() : null),
   },
+  // Roblox accepts one of these (or an approval on the phone, see below), depending on how the account is protected.
   roblox_code: {
-    label: 'Roblox kod',
+    label: 'Roblox email kod',
+    choice: '📧 Emailga kod yubordi',
+    group: 'roblox',
     neededWith: 'roblox_username',
     automatic: false,
     recognizable: true,
     ttlMs: 15 * 60 * 1000,
     prompt:
-      'Admin hozir akkauntingizga kiryapti. Emailingizga yoki autentifikator ilovangizga kelgan 6 xonali <b>Roblox tasdiqlash kodini</b> darhol yuboring. Kod tez eskiradi.',
+      'Admin hozir akkauntingizga kiryapti va Roblox <b>emailingizga</b> 6 xonali kod yubordi. Emailni oching (kelmasa, <b>Spam</b> papkasini ham ko‘ring) va <b>Roblox kodini</b> darhol yuboring. Kod tez eskiradi.',
     error: 'Kod 6 ta raqamdan iborat bo‘lishi kerak, masalan: 123456',
     parse: sixDigits,
+  },
+  roblox_app_code: {
+    label: 'Roblox authenticator kod',
+    choice: '🔐 Authenticator kodini so‘rayapti',
+    group: 'roblox',
+    neededWith: 'roblox_username',
+    automatic: false,
+    recognizable: true,
+    // Such a code changes every 30 seconds.
+    ttlMs: 5 * 60 * 1000,
+    prompt:
+      'Admin hozir akkauntingizga kiryapti. <b>Autentifikator ilovangizni</b> (masalan, Google Authenticator) oching va Roblox qatoridagi 6 xonali <b>kodni</b> darhol yuboring. Kod har 30 soniyada almashadi, shuning uchun endigina yangilangan kodni yuboring.',
+    error: 'Kod 6 ta raqamdan iborat bo‘lishi kerak, masalan: 123456',
+    parse: sixDigits,
+  },
+  roblox_backup_code: {
+    label: 'Roblox zaxira kod',
+    choice: '🆘 Zaxira kod (Backup Code)',
+    group: 'roblox',
+    neededWith: 'roblox_username',
+    automatic: false,
+    recognizable: true,
+    ttlMs: 15 * 60 * 1000,
+    prompt:
+      'Admin hozir akkauntingizga kiryapti. Roblox’da saqlab qo‘ygan zaxira kodlaringizdan (<b>Backup Codes</b>) faqat <b>bittasini</b> yuboring. U bir marta ishlaydi.\n\n⚠️ Qolgan kodlarni hech kimga, shu botga ham yubormang.',
+    error: 'Faqat bitta zaxira kodni yuboring (8–12 ta harf va raqam).',
+    parse: backupCode,
   },
   supercell_code: {
     label: 'Supercell kod',
@@ -78,6 +114,9 @@ export const requestedSecrets = (order) =>
 /** Roblox drops its question after a few minutes; an answer that comes much later says nothing about it. */
 export const LOGIN_APPROVAL_TTL_MS = 15 * 60 * 1000;
 export const LOGIN_APPROVAL = Object.freeze({ APPROVED: 'approved', MISSING: 'missing' });
+
+/** The codes Roblox can ask for; the admin sees on the login screen which one. */
+export const ROBLOX_CODES = Object.keys(SECRET_FIELDS).filter((key) => SECRET_FIELDS[key].group === 'roblox');
 
 export const canAskApproval = (order) => isInWork(order) && has(order.customerInfo, 'roblox_username');
 

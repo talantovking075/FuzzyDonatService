@@ -5,6 +5,7 @@ import {
   isApprovalOpen,
   isInWork,
   requestedSecrets,
+  ROBLOX_CODES,
   SECRET_FIELDS,
   secretKeysOf,
   SECRETS_ACCEPTED,
@@ -20,6 +21,8 @@ import { getCustomerOrder, getOrder } from './order.service.js';
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BANNED = 'Mijoz bloklangan, u javob bera olmaydi. Avval blokdan chiqaring.';
 const UNREACHABLE = 'Mijozga xabar yetib bormadi: u botni bloklagan bo‘lishi mumkin.';
+/** How long typed text is taken for the answer to a request; the button works longer. */
+const REQUEST_FRESH_MS = 15 * 60 * 1000;
 const contextOf = (orderId, key) => `${orderId}:${key}`;
 
 export function createSecretService({ telegram, adminId, botToken, notifier }) {
@@ -79,10 +82,12 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
       const entry = order.secrets.find((item) => item.key === key);
       const value = hasSecret(order, key) ? box.open(entry.data, contextOf(orderId, key)) : null;
       if (value === null) throw new AppError('Ma’lumot yo‘q yoki muddati tugagan. Mijozdan qayta so‘rang.');
-      const { label } = SECRET_FIELDS[key];
+      const { label, ttlMs } = SECRET_FIELDS[key];
+      const minutes = Math.floor((Date.now() - (entry.expiresAt - ttlMs)) / 60_000);
+      const age = minutes < 1 ? 'hozirgina keldi' : `${minutes} daqiqa oldin keldi`;
       const message = await telegram.sendMessage(
         adminId,
-        `🔑 ${order.orderNumber} · ${label}:\n<code>${escapeHTML(value)}</code>\n\n⏱ Bu xabar ${SECRET_VISIBLE_MS / 60_000} daqiqadan keyin o‘chadi.`,
+        `🔑 ${order.orderNumber} · ${label}:\n<code>${escapeHTML(value)}</code>${SECRET_FIELDS[key].automatic ? '' : `\n🕒 ${age}`}\n\n⏱ Bu xabar ${SECRET_VISIBLE_MS / 60_000} daqiqadan keyin o‘chadi.`,
         { parse_mode: 'HTML' },
       );
       // Remembered in the database, so it is also removed after a restart.
@@ -101,7 +106,9 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
       if (order.userId?.bannedAt) throw new AppError(BANNED);
       const current = order.secrets.find((item) => item.key === key);
       // Stored before the message is sent, because the answer can arrive at once.
-      const others = order.secretRequests.filter((item) => item.key !== key);
+      // Roblox wants one kind of code at a time, so an earlier request for another kind is over.
+      const replaced = ROBLOX_CODES.includes(key) ? ROBLOX_CODES : [key];
+      const others = order.secretRequests.filter((item) => !replaced.includes(item.key));
       await Order.updateOne({ _id: orderId }, { $set: { secretRequests: [...others, { key, requestedAt: new Date() }] } });
       if (!(await notifier.secretRequested(order, key, Boolean(current)))) {
         await Order.updateOne({ _id: orderId }, { $pull: { secretRequests: { key } } });
@@ -115,13 +122,25 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
       const orders = await Order.find({ userId, 'secretRequests.0': { $exists: true }, ...SECRETS_ACCEPTED }).sort({ _id: -1 });
       const isFresh = (order, key) => {
         const { requestedAt } = order.secretRequests.find((item) => item.key === key);
-        return Date.now() - requestedAt < SECRET_FIELDS[key].ttlMs;
+        return Date.now() - requestedAt < Math.max(SECRET_FIELDS[key].ttlMs, REQUEST_FRESH_MS);
       };
       return orders.flatMap((order) =>
         requestedSecrets(order)
           .filter((key) => isFresh(order, key) && SECRET_FIELDS[key].parse(text))
           .map((key) => ({ order, key })),
       );
+    },
+
+    /** The customer has no such code. The admin is told once per request. */
+    async reportMissing(userId, orderId, key) {
+      const order = await getCustomerOrder(userId, orderId);
+      if (!requestedSecrets(order).includes(key)) throw new AppError('Bu so‘rov eskirgan.');
+      const { modifiedCount } = await Order.updateOne(
+        { _id: orderId, secretRequests: { $elemMatch: { key, missing: { $ne: true } } } },
+        { $set: { 'secretRequests.$.missing': true } },
+      );
+      if (modifiedCount > 0) await notifier.secretMissing(order, key);
+      return order;
     },
 
     /** Tells the customer that the admin is logging in now and that Roblox will ask them to approve it. */

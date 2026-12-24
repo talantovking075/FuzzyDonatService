@@ -25,6 +25,8 @@ const ACTION_LABEL = {
   'order.payment': '⚠️ To‘lov rad etildi',
   'order.secret_view': '🔑 Login ma’lumoti ko‘rildi',
   'order.login_approval': '📲 Kirishni tasdiqlash so‘raldi',
+  'review.publish': '📢 Fikr chiqarildi',
+  'review.hide': '🙈 Fikr yashirildi',
   'user.ban': '🚫 Mijoz bloklandi',
   'user.unban': '✅ Mijoz blokdan chiqarildi',
   'setting.update': '⚙️ Sozlama o‘zgartirildi',

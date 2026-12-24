@@ -39,7 +39,7 @@ if (!skip) {
     await admin.say('/admin');
     assert.match(admin.last().text, /ADMIN PANEL/);
     assert.match(admin.last().text, /69 ta mahsulot narxi tekshirilmagan/);
-    assert.equal(admin.buttons().length, 10);
+    assert.equal(admin.buttons().length, 11);
     assert.match(admin.last().text, /DEMO rejim/);
   });
 
@@ -101,7 +101,8 @@ if (!skip) {
     await admin.press('Bajarildi');
     assert.match(admin.last().text, /qaytarib bo‘lmaydi/);
     await step('Ha: ', 'completed');
-    assert.match(buyer.last().text, /Bajarilgan/);
+    assert.match(buyer.messages().at(-2).text, /Bajarilgan/);
+    assert.match(buyer.last().text, /baholang/);
     await admin.pressData(`a:o:s:${_id}:cancelled`);
     assert.match(admin.alert(), /ruxsat yo‘q/);
     const logs = await db.collection('adminlogs').find({ action: 'order.status' }).toArray();

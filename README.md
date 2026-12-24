@@ -82,6 +82,14 @@ The admin enters the card in `/admin` → 💳 To‘lov ma’lumotlari. From the
 
 The bot never asks for card PINs, CVV or bank codes.
 
+## Reminders and reviews
+
+- An unpaid order is reminded after 1 hour and cancelled after 2 days (at least a day after the reminder). A receipt that the
+  admin has not looked at for 15 minutes is reminded once. Times are in `REMINDERS` in `src/config/constants.js`.
+- A completed order can be rated with 1–5 stars and a text. The average counts every rating. A text is only shown after the
+  admin approved it in `/admin` → ⭐ Fikrlar; it is then also posted to the first channel in `src/config/channels.js`.
+  **The bot must be an admin of that channel** with the right to post messages. Customers can hide their name.
+
 ## Login data
 
 Two deliveries need access to the customer's account: a Roblox password (asked after the username, before
@@ -95,8 +103,12 @@ the payment) and a Supercell ID code
 - the admin can also request the Roblox login code (two-step verification) with a button;
 - a requested code is accepted from the button, or simply typed into the chat. The button stays on the order until the code
   arrives, and an old value is only forgotten once the customer was reached;
-- when Roblox asks the customer "Are you trying to log in to a new device?", the admin presses «Approve» bosishini so‘rash.
-  The customer gets a picture of that screen and answers with a button within 15 minutes; the admin is told the answer. It
+- a Roblox account can be protected in several ways. The admin opens 🛡 *Roblox tasdiqlash so‘rayapti* and picks what the login
+  screen shows: approval on the phone, a code by email, an authenticator code or a saved backup code. The customer gets matching
+  instructions and can answer that there is no such code. A passkey or security key cannot be passed on, another way has to be
+  chosen on the login screen. See [Roblox's help](https://en.help.roblox.com/hc/articles/212459863);
+- for "Are you trying to log in to a new device?" (approval on the phone)
+  the customer gets a picture of that screen and answers with a button within 15 minutes; the admin is told the answer. It
   is the customer's word, the bot cannot see what Roblox recorded;
 - a Supercell code expires after 30 minutes, a Roblox code after 15 minutes, a password after 3 days;
 - when an order is completed or cancelled, the login data **and** the account data (ID, username, email) are erased. A

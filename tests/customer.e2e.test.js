@@ -26,7 +26,7 @@ if (!skip) {
   test('/start registers the user and shows the main menu', async () => {
     await buyer.say('/start');
     assert.match(buyer.last().text, /FUZZY PAY/);
-    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🛍 Xaridni boshlash', '👤 Profil', '📦 Buyurtmalarim', '🧺 Savat', '🎁 Do‘stga ulashish', '📢 Kanallarimiz', '📜 Qoidalar', 'ℹ️ Biz haqimizda', '💬 Qo‘llab-quvvatlash']);
+    assert.deepEqual(buyer.buttons().map((b) => b.text), ['🛍 Xaridni boshlash', '👤 Profil', '📦 Buyurtmalarim', '🧺 Savat', '🎁 Do‘stga ulashish', '📢 Kanallarimiz', '⭐ Mijozlar fikri', '📜 Qoidalar', 'ℹ️ Biz haqimizda', '💬 Qo‘llab-quvvatlash']);
     const user = await db.collection('users').findOne({ telegramId: 1 });
     assert.equal(user.username, 'buyer_one');
     assert.equal(buyer.last().method, 'sendPhoto');

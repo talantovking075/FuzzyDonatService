@@ -1,4 +1,5 @@
 import { CHANNELS } from '../config/channels.js';
+import { ORDER_STATUS, REVIEW_STATUS } from '../config/constants.js';
 import { isApprovalOpen, LOGIN_APPROVAL, missingSecret, requestedSecrets, SECRET_FIELDS } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
@@ -13,7 +14,7 @@ export function mainMenuRows(botUsername) {
     [{ ...btn('🛍 Xaridni boshlash', 'c'), style: 'primary' }],
     [btn('👤 Profil', 'u'), btn('📦 Buyurtmalarim', 'h:0')],
     [btn('🧺 Savat', 'k'), { text: '🎁 Do‘stga ulashish', url: `https://t.me/share/url?${share.toString().replaceAll('+', '%20')}` }],
-    [btn('📢 Kanallarimiz', 'j')],
+    [btn('📢 Kanallarimiz', 'j'), btn('⭐ Mijozlar fikri', 'v:0')],
     [btn('📜 Qoidalar', 'r'), btn('ℹ️ Biz haqimizda', 'i')],
     [{ ...btn('💬 Qo‘llab-quvvatlash', 's'), style: 'success' }],
   ];
@@ -57,7 +58,25 @@ export const cancelOrderRows = (order) => [
 
 export const secretRequestRows = (order, key, prefix = '') => [[{ ...btn(`🔑 ${prefix ? `${prefix}: ` : ''}${SECRET_FIELDS[key].label}ni kiritish`, `z:${order.id}:${key}`), style: 'primary' }]];
 
-export const secretInputRows = (order) => [[btn('⏭ Keyinroq', `o:${order.id}`)]];
+/** For codes only: the customer may not have the kind of code the admin asked for. */
+export const noCodeRows = (order, key) =>
+  SECRET_FIELDS[key].recognizable && requestedSecrets(order).includes(key) ? [[btn('❓ Kod kelmadi / menda yo‘q', `w:${order.id}:no:${key}`)]] : [];
+
+export const secretInputRows = (order, key) => [...noCodeRows(order, key), [btn('⏭ Keyinroq', `o:${order.id}`)]];
+
+export const ratingRows = (order) => [
+  [5, 4].map((rating) => btn('⭐'.repeat(rating), `e:${order.id}:${rating}`)),
+  [3, 2, 1].map((rating) => btn('⭐'.repeat(rating), `e:${order.id}:${rating}`)),
+];
+
+export const reviewInputRows = (order, anonymous) => [
+  [btn(anonymous ? '👤 Ismim ko‘rinsin' : '🙈 Ismim ko‘rinmasin', 'f:an')],
+  [btn('⏭ Fikrsiz tugatish', `o:${order.id}`)],
+];
+
+export const publicReviewsRows = (result) => [...pagerRow('v', result), [btn('🛍 Xaridni boshlash', 'c')], [mainMenuButton()]];
+
+const canReview = ({ status, review }) => status === ORDER_STATUS.COMPLETED && (!review || review.status === REVIEW_STATUS.RATED);
 
 export const approvalRows = (order) => [
   [{ ...btn('✅ «Approve»ni bosdim', `w:${order.id}:${LOGIN_APPROVAL.APPROVED}`), style: 'success' }],
@@ -73,6 +92,7 @@ export const orderStatusRows = (order) => [
   ...(isUnpaid(order)
     ? [[btn('💳 To‘lov qilish / chek yuborish', `y:${order.id}`)], [btn('❌ Buyurtmani bekor qilish', `x:${order.id}`)]]
     : []),
+  ...(canReview(order) ? [[btn(order.review ? '✍️ Fikr yozish' : '⭐ Baholash', `e:${order.id}`)]] : []),
   [btn('🔄 Holatni yangilash', `o:${order.id}`)],
   [btn('📦 Mening buyurtmalarim', 'h:0'), mainMenuButton()],
 ];

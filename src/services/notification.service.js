@@ -1,11 +1,11 @@
 import { RECEIPT_MAX_AGE_MS } from '../config/constants.js';
 import { LOGIN_APPROVAL, SECRET_FIELDS } from '../config/secretFields.js';
-import { adminOrderRows, approvalAnsweredRows, secretReceivedRows } from '../keyboards/admin.keyboard.js';
-import { approvalRows, orderStatusRows, secretRequestRows } from '../keyboards/user.keyboard.js';
+import { adminOrderRows, adminReviewRows, approvalAnsweredRows, secretMissingRows, secretReceivedRows, waitingReceiptRows } from '../keyboards/admin.keyboard.js';
+import { approvalRows, noCodeRows, orderStatusRows, ratingRows, secretRequestRows } from '../keyboards/user.keyboard.js';
 import { createPhoto } from '../utils/photo.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
-import { adminOrderText, customerOrderText } from '../utils/views.js';
+import { adminOrderText, adminReviewText, customerOrderText, stars, userLink } from '../utils/views.js';
 import { findReusedProof, listUnnotifiedOrders, markAdminNotified } from './order.service.js';
 import { markBlocked } from './user.service.js';
 
@@ -67,9 +67,32 @@ export function createNotificationService({ telegram, adminId }) {
     secretRequested: (order, key, again) =>
       send(
         order.userId.telegramId,
-        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\n${again ? '⚠️ Oldin yuborgan ma’lumotingiz to‘g‘ri kelmadi yoki eskirdi. ' : ''}Admin buyurtmangizni bajarmoqda va sizdan ${again ? 'yangi ' : ''}<b>${SECRET_FIELDS[key].label}</b> kerak. ${SECRET_FIELDS[key].recognizable ? 'Kodni shu yerga yozing yoki tugmani bosing' : 'Tugmani bosib kiriting'} 👇`,
-        secretRequestRows(order, key),
+        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\n${again ? '⚠️ Oldin yuborgan ma’lumotingiz to‘g‘ri kelmadi yoki eskirdi. ' : ''}${SECRET_FIELDS[key].recognizable ? `${SECRET_FIELDS[key].prompt}\n\nKodni shu yerga yozing` : `Admin buyurtmangizni bajarmoqda va sizdan ${again ? 'yangi ' : ''}<b>${SECRET_FIELDS[key].label}</b> kerak. Tugmani bosib kiriting`} 👇`,
+        [...secretRequestRows(order, key), ...noCodeRows({ id: order.id, status: order.status, secretRequests: [{ key }] }, key)],
       ),
+
+    secretMissing: (order, key) =>
+      send(adminId, `❓ <b>${order.orderNumber}</b>: mijoz «${SECRET_FIELDS[key].label}» kelmadi yoki menda yo‘q dedi.`, secretMissingRows(order, key)),
+
+    unpaidReminder: (order) =>
+      send(
+        order.userId.telegramId,
+        `⏰ <b>Buyurtmangiz to‘lovni kutmoqda</b>\n\nTo‘lagan bo‘lsangiz, chek rasmini yuboring. Fikringizdan qaytgan bo‘lsangiz, bekor qiling.\n\n${customerOrderText(order)}`,
+        orderStatusRows(order),
+      ),
+
+    receiptsWaiting: (orders) =>
+      send(adminId, `⏰ <b>${orders.length} ta chek javobingizni kutmoqda</b>\n\nMijozlar pul o‘tkazib, kutib turibdi. Tekshirib, tasdiqlang yoki rad eting 👇`, waitingReceiptRows(orders)),
+
+    askRating: (order) =>
+      send(order.userId.telegramId, `⭐ <b>Xizmatimiz yoqdimi?</b>\n\n${order.orderNumber} buyurtmasini baholang 👇`, ratingRows(order)),
+
+    lowRating: (order, user) =>
+      send(adminId, `⚠️ <b>${order.orderNumber}</b> past baholandi: ${stars(order.review.rating)}\n\n🙋 Mijoz: ${userLink(user)}. Nima yoqmaganini so‘rab ko‘ring.`, [
+        [{ text: '🛒 Buyurtmani ochish', callback_data: `a:o:v:${order.id}` }],
+      ]),
+
+    reviewReceived: (order) => send(adminId, `${order.review.rating <= 3 ? '⚠️ ' : ''}${adminReviewText(order)}`, adminReviewRows(order)),
 
     /** Resolves to false if the customer could not be reached. */
     async approvalRequested(order) {
@@ -96,7 +119,7 @@ Admin hozir buyurtmangizni bajarish uchun Roblox akkauntingizga kiryapti. Telefo
         adminId,
         order.loginApproval.answer === LOGIN_APPROVAL.APPROVED
           ? `✅ <b>${order.orderNumber}</b>: mijoz «Approve»ni bosganini aytdi. Kirishni davom ettiring.`
-          : `❓ <b>${order.orderNumber}</b>: mijozning telefonida tasdiqlash oynasi chiqmadi. Qayta kirib ko‘ring yoki kod so‘rang.`,
+          : `❓ <b>${order.orderNumber}</b>: mijozning telefonida tasdiqlash oynasi chiqmadi. Qayta kirib ko‘ring yoki boshqa usulni tanlang.`,
         approvalAnsweredRows(order),
       ),
 

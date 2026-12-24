@@ -22,6 +22,16 @@ export const BROADCAST = { batchSize: 20, batchIntervalMs: 1000, maxAttempts: 4 
 /** Only the holder of this lease may poll Telegram, see polling-lock.service.js. */
 export const POLLING_LOCK = { leaseMs: 30_000, renewMs: 10_000, retryMs: 3_000 };
 
+/** Orders that stand still, see reminder.service.js. The shop's rules give customers two days to pay. */
+export const REMINDERS = {
+  intervalMs: 60_000,
+  unpaidMs: 60 * 60 * 1000,
+  reviewMs: 15 * 60 * 1000,
+  cancelMs: 2 * 24 * 60 * 60 * 1000,
+  // Nothing is cancelled sooner than this after the reminder, also if the bot was offline for days.
+  graceMs: 24 * 60 * 60 * 1000,
+};
+
 /** How long login data stays visible in the admin's chat. */
 export const SECRET_VISIBLE_MS = 2 * 60 * 1000;
 
@@ -69,6 +79,13 @@ export const PAYMENT_STATUS_LABEL = Object.freeze({
   paid: '✅ To‘lov tasdiqlangan',
   failed: '⚠️ To‘lov topilmadi',
   refunded: '↩️ Qaytarilgan',
+});
+
+export const REVIEW_STATUS = Object.freeze({
+  RATED: 'rated', // Only stars, no text.
+  PENDING: 'pending',
+  PUBLISHED: 'published',
+  HIDDEN: 'hidden',
 });
 
 // The keys sort alphabetically in the order they should be listed in the catalog.

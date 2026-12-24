@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { CURRENCY, ORDER_STATUS, PAYMENT_STATUS } from '../config/constants.js';
+import { CURRENCY, ORDER_STATUS, PAYMENT_STATUS, REVIEW_STATUS } from '../config/constants.js';
 import { LOGIN_APPROVAL } from '../config/secretFields.js';
 
 const ObjectId = mongoose.Schema.Types.ObjectId;
@@ -50,12 +50,26 @@ const secretSchema = new mongoose.Schema(
 );
 
 const secretRequestSchema = new mongoose.Schema(
-  { key: { type: String, required: true }, requestedAt: { type: Date, required: true } },
+  // `missing`: the customer answered that they have no such code.
+  { key: { type: String, required: true }, requestedAt: { type: Date, required: true }, missing: { type: Boolean } },
   { _id: false },
 );
 
 const loginApprovalSchema = new mongoose.Schema(
   { requestedAt: { type: Date, required: true }, answer: { type: String, enum: Object.values(LOGIN_APPROVAL) } },
+  { _id: false },
+);
+
+const reviewSchema = new mongoose.Schema(
+  {
+    rating: { type: Number, required: true, min: 1, max: 5 },
+    text: { type: String, maxlength: 500 },
+    // The customer's name is not shown to others.
+    anonymous: { type: Boolean, default: false },
+    status: { type: String, required: true, enum: Object.values(REVIEW_STATUS) },
+    createdAt: { type: Date, required: true },
+    channelMessageId: { type: Number },
+  },
   { _id: false },
 );
 
@@ -90,6 +104,14 @@ const orderSchema = new mongoose.Schema(
     secretMessageIds: { type: [Number], default: [] },
     // One per confirmation screen; the unique index makes duplicate submissions impossible.
     idempotencyKey: { type: String, required: true, unique: true, immutable: true },
+    // Since when a receipt is expected (the creation, or the last rejected receipt). Missing on older orders.
+    awaitingSince: { type: Date },
+    unpaidRemindedAt: { type: Date },
+    reviewRemindedAt: { type: Date },
+    // Set if the order was cancelled because nobody paid it.
+    expiredAt: { type: Date },
+    // What the customer thinks about a completed order.
+    review: { type: reviewSchema, default: undefined },
     // False while the Super Admin still has to be told about the order or its receipt; retried after a restart.
     adminNotified: { type: Boolean, default: false },
   },
@@ -103,5 +125,6 @@ orderSchema.index({ createdAt: 1 }, { name: 'unnotified', partialFilterExpressio
 
 orderSchema.index({ 'secrets.expiresAt': 1 }, { sparse: true });
 orderSchema.index({ 'paymentProof.fileUniqueId': 1 }, { sparse: true });
+orderSchema.index({ 'review.createdAt': -1 }, { sparse: true });
 
 export const Order = mongoose.model('Order', orderSchema);

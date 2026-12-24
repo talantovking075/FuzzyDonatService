@@ -1,5 +1,5 @@
-import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS } from '../config/constants.js';
-import { canAskApproval, hasSecret, isInWork, LOGIN_APPROVAL, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS, REVIEW_STATUS } from '../config/constants.js';
+import { canAskApproval, hasSecret, isInWork, LOGIN_APPROVAL, ROBLOX_CODES, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, chunk, pagerRow } from './common.keyboard.js';
@@ -9,7 +9,7 @@ export const adminMenuRows = () => [
   [btn('🛒 Buyurtmalar', 'a:o'), btn('👥 Mijozlar', 'a:u:0')],
   [btn('📊 Statistika', 'a:s'), btn('📢 Xabar tarqatish', 'a:b')],
   [btn('💳 To‘lov ma’lumotlari', 'a:y'), btn('📋 Qoidalar', 'a:r')],
-  [btn('📜 Amallar tarixi', 'a:l:0')],
+  [btn('⭐ Fikrlar', 'a:w:0'), btn('📜 Amallar tarixi', 'a:l:0')],
   [btn('🔙 Asosiy menyu', 'm')],
 ];
 
@@ -55,19 +55,45 @@ export const secretReceivedRows = (order, key) => [
 
 const askSecretButton = (order, key) => btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`);
 
-const approvalRows = (order) =>
-  canAskApproval(order)
-    ? [[btn(order.loginApproval ? '🔁 «Approve»ni qayta so‘rash' : '📲 «Approve» bosishini so‘rash', `a:o:g:${order.id}`)]]
-    : [];
+const loginCheckButton = (order, label = '🛡 Roblox tasdiqlash so‘rayapti') => btn(label, `a:o:h:${order.id}`);
 
-/** After the customer answered. Without the question on their phone Roblox usually offers a code instead. */
+/** What Roblox can show after the password. The admin picks what they see, the customer gets matching instructions. */
+export const loginCheckRows = (order) => [
+  [btn(order.loginApproval ? '🔁 «Approve»ni qayta so‘rash' : '📲 Telefonda «Approve» kutyapti', `a:o:g:${order.id}`)],
+  ...ROBLOX_CODES.map((key) => [btn(SECRET_FIELDS[key].choice, `a:o:q:${order.id}:${key}`)]),
+  [btn('🔙 Buyurtmaga qaytish', `a:o:v:${order.id}`)],
+];
+
+export const secretMissingRows = (order, key) => [
+  [SECRET_FIELDS[key].group === 'roblox' ? loginCheckButton(order, '🛡 Boshqa usulni tanlash') : btn('🔁 Qayta so‘rash', `a:o:q:${order.id}:${key}`)],
+  [btn('🛒 Buyurtmani ochish', `a:o:v:${order.id}`)],
+];
+
+export const waitingReceiptRows = (orders) => orders.slice(0, 10).map((order) => [btn(`🧾 ${order.orderNumber} · ${order.productNameSnapshot}`, `a:o:v:${order.id}`)]);
+
+const REVIEW_MARK = { [REVIEW_STATUS.PENDING]: '⏳', [REVIEW_STATUS.PUBLISHED]: '📢', [REVIEW_STATUS.HIDDEN]: '🙈' };
+
+export const adminReviewListRows = (result) => [
+  ...result.items.map((order) => [btn(`${REVIEW_MARK[order.review.status]} ${order.review.rating}⭐ ${order.review.text.slice(0, 40)}`, `a:w:v:${order.id}`)]),
+  ...pagerRow('a:w', result),
+  adminBackRow(),
+];
+
+export const adminReviewRows = (order) => [
+  ...(order.review.status === REVIEW_STATUS.PUBLISHED ? [] : [[btn('📢 Kanalga chiqarish', `a:w:p:${order.id}`)]]),
+  ...(order.review.status === REVIEW_STATUS.HIDDEN ? [] : [[btn('🙈 Yashirish', `a:w:h:${order.id}`)]]),
+  [btn('⭐ Barcha fikrlar', 'a:w:0'), btn('🛒 Buyurtma', `a:o:v:${order.id}`)],
+];
+
+/** After the customer answered. Without the question on their phone another way is needed. */
 export const approvalAnsweredRows = (order) => [
-  ...(order.loginApproval.answer === LOGIN_APPROVAL.MISSING ? [...approvalRows(order), [askSecretButton(order, 'roblox_code')]] : []),
+  ...(order.loginApproval.answer === LOGIN_APPROVAL.MISSING ? [[loginCheckButton(order, '🛡 Boshqa usulni tanlash')]] : []),
   [btn('🛒 Buyurtmani ochish', `a:o:v:${order.id}`)],
 ];
 
 const secretRows = (order) =>
-  secretKeysOf(order).map((key) =>
+  // The Roblox codes are requested from their own menu.
+  secretKeysOf(order).filter((key) => !SECRET_FIELDS[key].group || hasSecret(order, key)).map((key) =>
     hasSecret(order, key)
       ? [secretViewButton(order, key), btn('🔁 Qayta so‘rash', `a:o:q:${order.id}:${key}`)]
       : [askSecretButton(order, key)],
@@ -88,7 +114,7 @@ export function adminOrderRows(order) {
   return [
     ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
     ...(isInWork(order) ? secretRows(order) : []),
-    ...approvalRows(order),
+    ...(canAskApproval(order) ? [[loginCheckButton(order)]] : []),
     ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
     ...(order.paymentProof?.fileId ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
     ...banRow(order),

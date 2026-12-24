@@ -1,5 +1,6 @@
-import { ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
-import { adminOrderRows, confirmRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
+import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
+import { adminOrderRows, confirmRows, loginCheckRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
+import { canAskApproval } from '../config/secretFields.js';
 import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders, rejectPayment } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
 import { render } from '../utils/telegram.js';
@@ -43,6 +44,7 @@ export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
   /** Tells the customer about a change and shows the updated order. */
   async function announce(ctx, order) {
     const reached = await notifier.orderStatusChanged(order);
+    if (reached && order.status === ORDER_STATUS.COMPLETED) await notifier.askRating(order);
     await showOrder(ctx, order, reached ? '' : '⚠️ Holat saqlandi, lekin mijozga xabar yetib bormadi.\n\n');
   }
 
@@ -62,6 +64,26 @@ export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
     await secrets.request(id, key);
     await ctx.answerCbQuery('📩 Mijozdan so‘raldi. Kelganda xabar beraman.');
     await showOrder(ctx, await getOrder(id));
+  });
+
+  bot.action(/^a:o:h:([a-f\d]{24})$/, async (ctx) => {
+    const order = await getOrder(ctx.match[1]);
+    if (!canAskApproval(order)) throw new AppError('Bu faqat bajarilayotgan Roblox buyurtmasida ishlaydi.');
+    await render(
+      ctx,
+      `🛡 <b>${order.orderNumber}: Roblox nima so‘rayapti?</b>
+
+Kirish ekranida ko‘rganingizni tanlang, mijozga aynan shunga mos yo‘riqnoma boradi.
+
+📲 <b>Approve</b>: mijoz telefonidagi oynani tasdiqlaydi. Muddati o‘tsa, qayta kiring va qayta so‘rang.
+📧 <b>Email</b>: ekranda «Email Me a Code» bo‘lsa, avval uni bosing.
+🔐 <b>Authenticator</b>: kod 30 soniyada almashadi, shuning uchun kod kelishi bilan darhol kiriting.
+🆘 <b>Zaxira kod</b>: boshqa usul ishlamasa. Bir marta ishlaydi.
+
+🗝 <b>Passkey yoki Security Key</b> so‘rasa, uni masofadan yuborib bo‘lmaydi: ekrandagi boshqa usulni tanlang.
+🔑 <b>Parol noto‘g‘ri</b> desa: buyurtmaga qaytib, parol yonidagi «Qayta so‘rash»ni bosing.`,
+      loginCheckRows(order),
+    );
   });
 
   bot.action(/^a:o:g:([a-f\d]{24})$/, async (ctx) => {

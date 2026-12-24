@@ -1,4 +1,4 @@
-import { CURRENCY, MAX_OPEN_ORDERS, ORDER_STATUS, ORDER_TRANSITIONS, PAYMENT_STATUS } from '../config/constants.js';
+import { CURRENCY, MAX_OPEN_ORDERS, ORDER_STATUS, ORDER_TRANSITIONS, PAYMENT_STATUS, REMINDERS } from '../config/constants.js';
 import { CUSTOMER_FIELDS, parseCustomerField } from '../config/customerFields.js';
 import { Order } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
@@ -85,6 +85,7 @@ export async function createOrder({ user, items, shownOffer, answers, idempotenc
         customerInfo,
         paymentProvider: paymentProvider.name,
         paymentStatus: paymentProvider.initialStatus,
+        ...(paymentProvider.initialStatus === PAYMENT_STATUS.AWAITING && { awaitingSince: new Date() }),
         idempotencyKey,
         // An unpaid order does not concern the admin yet; they are told once the receipt arrives.
         adminNotified: paymentProvider.initialStatus === PAYMENT_STATUS.AWAITING,
@@ -110,7 +111,7 @@ export const listUnpaidOrders = (userId) => Order.find({ userId, ...UNPAID }).so
 export async function submitPaymentProof(userId, orderId, proof) {
   const order = await Order.findOneAndUpdate(
     { _id: orderId, userId, ...UNPAID },
-    { $set: { paymentStatus: PAYMENT_STATUS.REVIEW, paymentProof: { ...proof, submittedAt: new Date() }, adminNotified: false } },
+    { $set: { paymentStatus: PAYMENT_STATUS.REVIEW, paymentProof: { ...proof, submittedAt: new Date() }, adminNotified: false }, $unset: { reviewRemindedAt: 1 } },
     { runValidators: true, returnDocument: 'after' },
   );
   if (!order) throw new AppError('Bu buyurtma uchun chek kutilmayapti. 📦 Mening buyurtmalarim bo‘limini tekshiring.');
@@ -135,12 +136,48 @@ export async function cancelUnpaidOrder(userId, orderId) {
   return order;
 }
 
+const unpaidSince = (time) => ({ $or: [{ awaitingSince: { $lte: time } }, { awaitingSince: null, createdAt: { $lte: time } }] });
+const ago = (ms) => new Date(Date.now() - ms);
+
+export const listUnpaidToRemind = () =>
+  Order.find({ ...UNPAID, unpaidRemindedAt: null, ...unpaidSince(ago(REMINDERS.unpaidMs)) }).sort({ _id: 1 }).populate('userId');
+
+export const markUnpaidReminded = (id) => Order.updateOne({ _id: id }, { $set: { unpaidRemindedAt: new Date() } });
+
+/** Cancels unpaid orders whose time is over and returns them. A receipt that arrives at the same moment wins or loses as a whole. */
+export async function expireUnpaidOrders() {
+  const due = { ...UNPAID, unpaidRemindedAt: { $lte: ago(REMINDERS.graceMs) }, ...unpaidSince(ago(REMINDERS.cancelMs)) };
+  const expired = [];
+  for (const { _id } of await Order.find(due, '_id')) {
+    const order = await Order.findOneAndUpdate(
+      { _id, ...due },
+      { $set: { status: ORDER_STATUS.CANCELLED, expiredAt: new Date(), ...ERASED } },
+      { returnDocument: 'after', overwriteImmutable: true },
+    ).populate('userId');
+    if (order) expired.push(order);
+  }
+  return expired;
+}
+
+/** Receipts the admin has been told about but has not looked at. */
+export const listReceiptsToRemind = () =>
+  Order.find({
+    status: ORDER_STATUS.PENDING,
+    paymentStatus: PAYMENT_STATUS.REVIEW,
+    adminNotified: true,
+    reviewRemindedAt: null,
+    'paymentProof.submittedAt': { $lte: ago(REMINDERS.reviewMs) },
+  }).sort({ 'paymentProof.submittedAt': 1 });
+
+export const markReceiptsReminded = (orders) =>
+  Order.updateMany({ _id: { $in: orders.map((order) => order._id) } }, { $set: { reviewRemindedAt: new Date() } });
+
 /** The admin did not find the money: the customer may send another receipt. */
 export async function rejectPayment(id, adminId) {
   await withTransaction(async (session) => {
     const order = await Order.findOneAndUpdate(
       { _id: id, status: ORDER_STATUS.PENDING, paymentStatus: PAYMENT_STATUS.REVIEW },
-      { $set: { paymentStatus: PAYMENT_STATUS.FAILED } },
+      { $set: { paymentStatus: PAYMENT_STATUS.FAILED, awaitingSince: new Date() }, $unset: { unpaidRemindedAt: 1 } },
       { session },
     );
     if (!order) throw new AppError('Buyurtma holati allaqachon o‘zgargan.');
