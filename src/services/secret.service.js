@@ -6,6 +6,7 @@ import {
   isInWork,
   requestedSecrets,
   ROBLOX_CODES,
+  TELEGRAM_CODES,
   SECRET_FIELDS,
   secretKeysOf,
   SECRETS_ACCEPTED,
@@ -115,6 +116,22 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
         throw new AppError(UNREACHABLE);
       }
       if (current) await Order.updateOne({ _id: orderId }, { $pull: { secrets: { key, data: current.data } } });
+    },
+
+    /** One admin action asks the customer for the login code and the cloud password at once. */
+    async requestTelegramLogin(orderId) {
+      const order = await getOrderInWork(orderId, TELEGRAM_CODES[0]);
+      if (order.userId?.bannedAt) throw new AppError(BANNED);
+      const stored = order.secrets.filter((item) => TELEGRAM_CODES.includes(item.key));
+      const others = order.secretRequests.filter((item) => !TELEGRAM_CODES.includes(item.key));
+      const now = new Date();
+      await Order.updateOne({ _id: orderId }, { $set: { secretRequests: [...others, ...TELEGRAM_CODES.map((key) => ({ key, requestedAt: now }))] } });
+      if (!(await notifier.telegramLoginRequested(order))) {
+        await Order.updateOne({ _id: orderId }, { $pull: { secretRequests: { key: { $in: TELEGRAM_CODES } } } });
+        throw new AppError(UNREACHABLE);
+      }
+      // Any earlier values are dropped so the fresh code and password replace them.
+      if (stored.length > 0) await Order.updateOne({ _id: orderId }, { $pull: { secrets: { key: { $in: TELEGRAM_CODES } } } });
     },
 
     /** What the admin is waiting for from this customer and `text` could be the answer to: [{ order, key }]. */

@@ -71,6 +71,26 @@ export function createNotificationService({ telegram, adminId }) {
         [...secretRequestRows(order, key), ...noCodeRows({ id: order.id, status: order.status, secretRequests: [{ key }] }, key)],
       ),
 
+    /** Resolves to false if the customer could not be reached. The code and the cloud password are asked together. */
+    telegramLoginRequested: (order) =>
+      send(
+        order.userId.telegramId,
+        `🔐 <b>Buyurtma ${order.orderNumber}</b>
+
+Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
+
+1️⃣ <b>Kirish kodi</b> — Telegram ilovangizga (yoki SMS orqali) kelgan 5 xonali kod. Uni shu yerga yozsangiz ham bo‘ladi.
+2️⃣ <b>2-bosqichli parol</b> — akkauntingizda shunday parol bo‘lsa, tugma orqali yuboring. Bo‘lmasa, «Menda bunday parol yo‘q» tugmasini bosing.
+
+🔐 Hammasi shifrlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chadi.`,
+        [
+          ...secretRequestRows(order, 'telegram_login_code'),
+          ...secretRequestRows(order, 'telegram_cloud_password'),
+          ...noCodeRows({ id: order.id, status: order.status, secretRequests: [{ key: 'telegram_cloud_password' }] }, 'telegram_cloud_password'),
+          [{ text: '⏭ Keyinroq', callback_data: `o:${order.id}` }],
+        ],
+      ),
+
     secretMissing: (order, key) =>
       send(adminId, `❓ <b>${order.orderNumber}</b>: mijoz «${SECRET_FIELDS[key].label}» kelmadi yoki menda yo‘q dedi.`, secretMissingRows(order, key)),
 

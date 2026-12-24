@@ -118,6 +118,8 @@ if (!skip) {
 
   test('a price change before confirmation is shown to the customer, never applied silently', async () => {
     const product = await db.collection('products').findOne({ seedKey: 'telegram-stars:100-stars' });
+    // Telegram now logs in by default; this product is put back on the username field to cover that path.
+    await db.collection('products').updateOne({ _id: product._id }, { $set: { requiredFields: ['telegram_username'] } });
     await buyer.startOrder(product._id);
     await buyer.press('O‘zimga: @buyer_one');
     assert.match(buyer.last().text, /28\u00A0000/);

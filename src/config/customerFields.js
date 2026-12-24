@@ -65,7 +65,7 @@ export const CUSTOMER_FIELDS = Object.freeze({
   telegram_phone: {
     label: 'Telegram raqam',
     prompt:
-      'Stars/Premium oladigan Telegram akkauntingiz <b>telefon raqamini</b> xalqaro ko‘rinishda yuboring, masalan: <code>+998901234567</code>.\n\nℹ️ Biz shu akkauntga kirib, ichidan to‘ldiramiz. Kirish kodini keyin shu bot so‘raydi. Gmail yoki boshqa parol kerak emas.',
+      '⚠️ <b>Diqqat:</b> Stars/Premium akkauntingizga <b>kirib</b> to‘ldiriladi. Shuning uchun keyin <b>kirish kodi</b> va (akkauntingizda bo‘lsa) <b>2-bosqichli parol</b> ham so‘raladi. Faqat o‘zingizning akkauntingiz uchun davom eting.\n\nTelegram akkauntingiz <b>telefon raqamini</b> xalqaro ko‘rinishda yuboring, masalan: <code>+998901234567</code>.',
     example: '+998901234567',
     // International number; punctuation is dropped and a leading + is added.
     parse: (raw) => {

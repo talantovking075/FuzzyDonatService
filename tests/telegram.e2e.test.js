@@ -27,15 +27,9 @@ if (!skip) {
     await database.close();
   });
 
-  const usePhone = async (seedKey) => {
-    const item = await product(seedKey);
-    await db.collection('products').updateOne({ _id: item._id }, { $set: { requiredFields: ['telegram_phone'] } });
-    return item;
-  };
-
   async function inWork(seedKey, phone = '+998 90 123 45 67') {
     const buyer = createPerson(telegram, { id: (nextId += 1) });
-    const item = await usePhone(seedKey);
+    const item = await product(seedKey);
     await buyer.startOrder(item._id);
     await buyer.say(phone);
     await buyer.press('Tasdiqlash');
@@ -45,43 +39,41 @@ if (!skip) {
     return { buyer, order };
   }
 
-  test('the admin can require the phone and it is normalized', async () => {
-    const item = await product('telegram-stars:50-stars');
-    await admin.pressData(`a:p:f:${item._id}`);
-    assert.ok(admin.buttons().some((b) => /Telegram raqam/.test(b.text)), 'the field is offered');
-    await admin.pressData(`a:p:F:${item._id}:telegram_phone`);
+  test('the migration puts all Telegram products on the login method; the phone is normalized', async () => {
+    assert.deepEqual((await product('telegram-premium:1-month')).requiredFields, ['telegram_phone']);
     assert.deepEqual((await product('telegram-stars:50-stars')).requiredFields, ['telegram_phone']);
     const { order } = await inWork('telegram-stars:50-stars');
     assert.equal(order.customerInfo[0].value, '+998901234567');
-    assert.match(admin.last().text, /Telegram kod: kerak bo‘lsa so‘rang/);
+    // The admin sees one combined button and a hint, not a request button per secret.
+    assert.ok(admin.buttons().some((b) => /Kirdim/.test(b.text)));
+    assert.doesNotMatch(admin.last().text, /Telegram kod:/);
+    assert.match(admin.last().text, /pastdagi tugma bilan kod va 2-bosqich/);
   });
 
-  test('the login code is requested, typed without the button, and the cloud password follows', async () => {
+  test('one admin action asks the customer for the code and the cloud password together', async () => {
     const { buyer, order } = await inWork('telegram-premium:1-month');
-    await admin.pressData(`a:o:q:${order._id}:telegram_login_code`);
-    assert.match(admin.last().text, /Telegram kod: ⏳ so‘raldi/);
-    assert.match(buyer.last().text, /5 xonali/);
+    await admin.press('Kirdim');
+    assert.match(buyer.last().text, /Kirish kodi[^]*2-bosqichli parol/);
+    assert.ok(buyer.buttons().some((b) => /Menda bunday parol yo‘q/.test(b.text)));
+    assert.match(admin.last().text, /Telegram kod: ⏳[^]*2-bosqich parol: ⏳/);
+
     const calls = await buyer.say('1 2 3 4 5');
     assert.ok(calls.some((c) => c.method === 'deleteMessage' && c.chat_id === buyer.id), 'the code leaves the chat');
     assert.match(admin.last().text, /Telegram kod keldi/);
-    assert.ok(!(await reload(order)).secrets.find((s) => s.key === 'telegram_login_code')?.data.includes('12345'), 'stored encrypted');
-    await admin.press('ko‘rish');
-    assert.match(admin.last().text, /<code>12345<\/code>\n🕒 hozirgina/);
-
-    await admin.pressData(`a:o:q:${order._id}:telegram_cloud_password`);
-    assert.match(buyer.last().text, /2-bosqich/);
-    await buyer.press('kiritish');
+    await buyer.press('2-bosqich parolni kiritish');
     await buyer.say('My Secret Pass 1');
-    assert.match(admin.last().text, /Telegram 2-bosqich parol keldi/);
-    await admin.press('ko‘rish');
-    assert.match(admin.last().text, /<code>My Secret Pass 1<\/code>/);
+    assert.match(admin.last().text, /2-bosqich parol keldi/);
     assert.deepEqual(await keys(order), ['telegram_cloud_password', 'telegram_login_code']);
+
+    await admin.pressData(`a:o:k:${order._id}:telegram_login_code`);
+    assert.match(admin.last().text, /<code>12345<\/code>/);
+    await admin.pressData(`a:o:k:${order._id}:telegram_cloud_password`);
+    assert.match(admin.last().text, /<code>My Secret Pass 1<\/code>/);
   });
 
-  test('the customer can answer that they have no cloud password, and it is reported once', async () => {
+  test('the customer can answer that there is no cloud password, and it is reported once', async () => {
     const { buyer, order } = await inWork('telegram-stars:50-stars');
-    await admin.pressData(`a:o:q:${order._id}:telegram_cloud_password`);
-    assert.ok(buyer.buttons().some((b) => /Menda bunday parol yo‘q/.test(b.text)));
+    await admin.pressData(`a:o:tg:${order._id}`);
     const reported = () => admin.messages().filter((m) => /2-bosqich parol» kelmadi/.test(m.text)).length;
     await buyer.press('Menda bunday parol yo‘q');
     assert.match(buyer.last().text, /Adminga xabar berdik/);
@@ -90,12 +82,15 @@ if (!skip) {
     assert.equal(reported(), 1, 'reported only once');
     await admin.pressData(`a:o:v:${order._id}`);
     assert.match(admin.last().text, /2-bosqich parol: ❓ mijozda yo‘q/);
+    assert.ok(admin.data('Kod/parolni qayta so‘rash'), 'the pair can be asked again');
   });
 
   test('a completed order erases the phone, the code and the password', async () => {
     const { buyer, order } = await inWork('telegram-stars:50-stars');
-    await admin.pressData(`a:o:q:${order._id}:telegram_login_code`);
+    await admin.pressData(`a:o:tg:${order._id}`);
     await buyer.say('54321');
+    await buyer.press('2-bosqich parolni kiritish');
+    await buyer.say('pw pw pw');
     for (const status of ['processing', 'completed']) await admin.pressData(`a:o:s:${order._id}:${status}`);
     const done = await reload(order);
     assert.deepEqual([done.customerInfo, done.secrets, done.secretRequests], [[], [], []]);

@@ -116,6 +116,13 @@ const MIGRATIONS = {
     await Product.updateMany({ seedKey: /^brawl-stars:/, requiredFields: from }, { $set: { requiredFields: to } });
     await Game.updateOne({ slug: 'brawl-stars', defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
   },
+  async 'migration:telegram-login'() {
+    // The owner asked to deliver Stars and Premium by logging in to the account. Only products still on the
+    // seeded username field are switched, so a different choice the admin made by hand stays.
+    const [from, to] = [['telegram_username'], ['telegram_phone']];
+    await Product.updateMany({ seedKey: /^telegram-(premium|stars):/, requiredFields: from }, { $set: { requiredFields: to } });
+    await Game.updateMany({ slug: { $in: ['telegram-premium', 'telegram-stars'] }, defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
+  },
   async 'migration:refund-exception'() {
     const rules = await Setting.findOne({ key: RULES_KEY });
     // Only the original line is extended; anything the admin wrote stays as it is.

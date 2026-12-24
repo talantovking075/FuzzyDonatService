@@ -209,6 +209,20 @@ if (!skip) {
     assert.deepEqual([changed.price, changed.priceVerified], [76000, false], 'another price is neither reset nor confirmed');
   });
 
+  test('existing Telegram Stars and Premium products switch to the phone once, a later choice of the admin stays', async () => {
+    const field = (seedKey) => product(seedKey).then((p) => p.requiredFields);
+    const reset = () => db.collection('products').updateMany({ seedKey: /^telegram-(premium|stars):/ }, { $set: { requiredFields: ['telegram_username'] } });
+    await reset();
+    await db.collection('settings').deleteOne({ key: 'migration:telegram-login' });
+    await seedDatabase(database.uri);
+    assert.deepEqual(await field('telegram-premium:1-month'), ['telegram_phone']);
+    assert.deepEqual(await field('telegram-stars:50-stars'), ['telegram_phone']);
+    assert.deepEqual(await field('pubg-mobile:60-uc'), ['pubg_player_id'], 'other games are untouched');
+    await reset();
+    await seedDatabase(database.uri);
+    assert.deepEqual(await field('telegram-premium:1-month'), ['telegram_username'], 'the migration runs only once');
+  });
+
   test('the refund exception is added once to the original rules', async () => {
     const settings = db.collection('settings');
     const { value: current } = await settings.findOne({ key: 'rules_text' });

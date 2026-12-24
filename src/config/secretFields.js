@@ -79,6 +79,7 @@ export const SECRET_FIELDS = Object.freeze({
   // Telegram Stars/Premium delivered by logging in to the customer's own account.
   telegram_login_code: {
     label: 'Telegram kod',
+    group: 'telegram',
     neededWith: 'telegram_phone',
     automatic: false,
     recognizable: true,
@@ -91,6 +92,7 @@ export const SECRET_FIELDS = Object.freeze({
   },
   telegram_cloud_password: {
     label: 'Telegram 2-bosqich parol',
+    group: 'telegram',
     neededWith: 'telegram_phone',
     automatic: false,
     // Only accounts with two-step verification have it; the customer can say they have none.
@@ -152,8 +154,12 @@ export const LOGIN_APPROVAL = Object.freeze({ APPROVED: 'approved', MISSING: 'mi
 
 /** The codes Roblox can ask for; the admin sees on the login screen which one. */
 export const ROBLOX_CODES = Object.keys(SECRET_FIELDS).filter((key) => SECRET_FIELDS[key].group === 'roblox');
+export const TELEGRAM_CODES = Object.keys(SECRET_FIELDS).filter((key) => SECRET_FIELDS[key].group === 'telegram');
 
 export const canAskApproval = (order) => isInWork(order) && has(order.customerInfo, 'roblox_username');
+
+// Telegram Stars/Premium delivered by logging in: the admin asks for the code and the cloud password together.
+export const canAskTelegram = (order) => isInWork(order) && has(order.customerInfo, 'telegram_phone');
 
 /** True while the customer can still answer. */
 export const isApprovalOpen = (order) =>

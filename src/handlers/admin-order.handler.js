@@ -1,6 +1,6 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS } from '../config/constants.js';
 import { adminOrderRows, confirmRows, loginCheckRows, orderListRows, ordersMenuRows } from '../keyboards/admin.keyboard.js';
-import { canAskApproval } from '../config/secretFields.js';
+import { canAskApproval, canAskTelegram } from '../config/secretFields.js';
 import { changeOrderStatus, countOrdersByStatus, getOrder, listOrders, rejectPayment } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
 import { render } from '../utils/telegram.js';
@@ -84,6 +84,14 @@ Kirish ekranida ko‘rganingizni tanlang, mijozga aynan shunga mos yo‘riqnoma 
 🔑 <b>Parol noto‘g‘ri</b> desa: buyurtmaga qaytib, parol yonidagi «Qayta so‘rash»ni bosing.`,
       loginCheckRows(order),
     );
+  });
+
+  bot.action(/^a:o:tg:([a-f\d]{24})$/, async (ctx) => {
+    const order = await getOrder(ctx.match[1]);
+    if (!canAskTelegram(order)) throw new AppError('Bu faqat bajarilayotgan Telegram buyurtmasida ishlaydi.');
+    await secrets.requestTelegramLogin(order.id);
+    await ctx.answerCbQuery('📩 Mijozdan kod va parol so‘raldi. Kelganda xabar beraman.');
+    await showOrder(ctx, await getOrder(order.id));
   });
 
   bot.action(/^a:o:g:([a-f\d]{24})$/, async (ctx) => {

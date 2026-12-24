@@ -1,5 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS, REVIEW_STATUS } from '../config/constants.js';
-import { canAskApproval, hasSecret, isInWork, LOGIN_APPROVAL, ROBLOX_CODES, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { canAskApproval, canAskTelegram, hasSecret, isInWork, LOGIN_APPROVAL, requestedSecrets, ROBLOX_CODES, SECRET_FIELDS, secretKeysOf, TELEGRAM_CODES } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, chunk, pagerRow } from './common.keyboard.js';
@@ -56,6 +56,9 @@ export const secretReceivedRows = (order, key) => [
 const askSecretButton = (order, key) => btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`);
 
 const loginCheckButton = (order, label = '🛡 Roblox tasdiqlash so‘rayapti') => btn(label, `a:o:h:${order.id}`);
+
+const telegramLoginButton = (order) =>
+  btn(requestedSecrets(order).some((key) => TELEGRAM_CODES.includes(key)) ? '🔁 Kod/parolni qayta so‘rash' : '🔓 Kirdim — kod va parol so‘rash', `a:o:tg:${order.id}`);
 
 /** What Roblox can show after the password. The admin picks what they see, the customer gets matching instructions. */
 export const loginCheckRows = (order) => [
@@ -115,6 +118,7 @@ export function adminOrderRows(order) {
     ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
     ...(isInWork(order) ? secretRows(order) : []),
     ...(canAskApproval(order) ? [[loginCheckButton(order)]] : []),
+    ...(canAskTelegram(order) ? [[telegramLoginButton(order)]] : []),
     ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
     ...(order.paymentProof?.fileId ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
     ...banRow(order),

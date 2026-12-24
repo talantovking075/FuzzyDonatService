@@ -1,5 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, PAYMENT_STATUS, PAYMENT_STATUS_LABEL } from '../config/constants.js';
-import { acceptsSecrets, canAskApproval, hasSecret, LOGIN_APPROVAL, requestedSecrets, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { acceptsSecrets, canAskApproval, canAskTelegram, hasSecret, LOGIN_APPROVAL, requestedSecrets, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { demoProvider } from '../services/payment/demo.provider.js';
 import { escapeHTML } from './escapeHTML.js';
 import { formatDate } from './formatDate.js';
@@ -115,6 +115,7 @@ export function adminOrderText(order, user) {
     ? secretKeysOf(order).filter((key) => isListed(order, key)).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${secretState(order, key)}`).join('')
     : '';
   if (canAskApproval(order)) hint += order.loginApproval ? `\n📲 Approve: ${approvalState(order)}` : '\n🛡 Kirishda Roblox tasdiqlash so‘rasa, pastdagi tugmani bosing';
+  if (canAskTelegram(order) && secretKeysOf(order).filter((key) => isListed(order, key)).length === 0) hint += '\n🔓 Akkauntga kirib, pastdagi tugma bilan kod va 2-bosqich parolni so‘rang';
   if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
     hint += '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
   } else if (order.status === ORDER_STATUS.CANCELLED && isMoneyInvolved(order)) {
