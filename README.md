@@ -93,6 +93,11 @@ the payment) and a Supercell ID code
 - the customer's message is deleted from the chat, the admin sees the value in a message that disappears after 2 minutes,
   and every view is logged (without the value);
 - the admin can also request the Roblox login code (two-step verification) with a button;
+- a requested code is accepted from the button, or simply typed into the chat. The button stays on the order until the code
+  arrives, and an old value is only forgotten once the customer was reached;
+- when Roblox asks the customer "Are you trying to log in to a new device?", the admin presses «Approve» bosishini so‘rash.
+  The customer gets a picture of that screen and answers with a button within 15 minutes; the admin is told the answer. It
+  is the customer's word, the bot cannot see what Roblox recorded;
 - a Supercell code expires after 30 minutes, a Roblox code after 15 minutes, a password after 3 days;
 - when an order is completed or cancelled, the login data **and** the account data (ID, username, email) are erased. A
   completed order also loses the reference to its receipt; only a fingerprint stays, to recognize a reused receipt.

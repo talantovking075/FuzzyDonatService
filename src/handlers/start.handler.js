@@ -6,7 +6,7 @@ import { endConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { formatDate } from '../utils/formatDate.js';
 import { removePressedMessage, render } from '../utils/telegram.js';
-import { sendWelcomePhoto } from '../utils/welcomePhoto.js';
+import { createPhoto } from '../utils/photo.js';
 
 const welcomeText = (name) => `👋 <b>Xush kelibsiz${name ? `, ${escapeHTML(name)}` : ''}!</b>
 
@@ -27,12 +27,14 @@ Arzon narxlar, sifatli va ishonchli xizmat.
 
 🛍 Pastdagi tugmani bosing va boshlang 👇`;
 
+const welcomePhoto = createPhoto('welcome.jpg');
+
 const ABOUT = 'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘koni.';
 
 export async function showMainMenu(ctx) {
   const text = welcomeText(ctx.from.first_name);
   const rows = mainMenuRows(ctx.me);
-  if (!(await sendWelcomePhoto(ctx, text, rows))) {
+  if (!(await welcomePhoto.send(ctx.telegram, ctx.chat.id, text, rows))) {
     await render(ctx, text, rows);
     return;
   }

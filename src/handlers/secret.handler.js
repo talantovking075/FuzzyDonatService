@@ -1,5 +1,5 @@
-import { acceptsSecrets, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
-import { orderStatusRows, secretInputRows } from '../keyboards/user.keyboard.js';
+import { acceptsSecrets, LOGIN_APPROVAL, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { approvalRows, orderStatusRows, secretInputRows, secretRequestRows } from '../keyboards/user.keyboard.js';
 import { getCustomerOrder, isUnpaid } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
 import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
@@ -25,6 +25,21 @@ ${SECRET_FIELDS[key].prompt}
 }
 
 export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
+  /** Stores the value and shows the customer what comes next. */
+  async function accept(ctx, orderId, key, text) {
+    const order = await secrets.save(ctx.user._id, orderId, key, text);
+    const title = '✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n';
+    // Text sent while the receipt of another order is awaited must not end that conversation.
+    if (ctx.session?.flow !== 'payment') endConversation(ctx);
+    if (isUnpaid(order)) {
+      // The admin hears about the order once the receipt arrives.
+      await showPayment(ctx, order, title);
+      return;
+    }
+    await notifier.secretReceived(order, key);
+    await render(ctx, `${title}${customerOrderText(order)}`, orderStatusRows(order));
+  }
+
   bot.action(/^z:([a-f\d]{24}):(\w+)$/, async (ctx) => {
     const [, id, key] = ctx.match;
     const order = await getCustomerOrder(ctx.user._id, id);
@@ -38,15 +53,49 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
       const { orderId, key } = getConversation(ctx, FLOW);
       // Removed from the chat first, even if it turns out to be invalid.
       await ctx.deleteMessage().catch(() => {});
-      const order = await secrets.save(ctx.user._id, orderId, key, text);
-      endConversation(ctx);
-      if (isUnpaid(order)) {
-        // The admin hears about the order once the receipt arrives.
-        await showPayment(ctx, order, '✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n');
-        return;
-      }
-      await notifier.secretReceived(order, key);
-      await render(ctx, `✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n${customerOrderText(order)}`, orderStatusRows(order));
+      await accept(ctx, orderId, key, text);
     },
+  });
+
+  // Customers often type the requested code right away instead of pressing the button first, or come back after
+  // leaving the form. While a receipt is awaited, text cannot be anything else either.
+  bot.on('message', async (ctx, next) => {
+    const text = ctx.message.text;
+    const flow = ctx.session?.flow;
+    if (!text || text.startsWith('/') || (flow && flow !== 'payment')) return next();
+    const wanted = await secrets.findRequested(ctx.user._id, text);
+    const codes = wanted.filter(({ key }) => SECRET_FIELDS[key].recognizable);
+    const candidates = codes.length > 0 ? codes : flow ? [] : wanted;
+    if (candidates.length === 0) return next();
+    await ctx.deleteMessage().catch(() => {});
+    const [{ order, key }] = candidates;
+    if (candidates.length > 1) {
+      const rows = candidates.flatMap((item) => secretRequestRows(item.order, item.key, item.order.orderNumber));
+      return render(ctx, '🔑 Bu qaysi buyurtma uchun? Tanlang va qayta yuboring. Xabaringiz chatdan o‘chirildi.', rows);
+    }
+    // Any text could be a password, so the customer is asked to send it once more on purpose.
+    if (!SECRET_FIELDS[key].recognizable) return askSecret(ctx, order, key);
+    return accept(ctx, order.id, key, text);
+  });
+
+  // --- Approving the login on the customer's phone
+  bot.action(new RegExp(`^w:([a-f\\d]{24}):(${Object.values(LOGIN_APPROVAL).join('|')})$`), async (ctx) => {
+    const [, id, answer] = ctx.match;
+    const order = await secrets.answerApproval(ctx.user._id, id, answer);
+    if (answer === LOGIN_APPROVAL.APPROVED) {
+      await render(ctx, `✅ <b>Rahmat! Adminga xabar berdik.</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
+      return;
+    }
+    await render(
+      ctx,
+      `❓ <b>Oyna chiqmadimi?</b>
+
+1. Roblox ilovasini to‘liq yopib, qayta oching.
+2. Unda <b>shu buyurtmadagi akkauntga</b> kirganingizni tekshiring.
+3. Oyna chiqsa, <b>Approve</b> tugmasini bosing va bu yerga qaytib tasdiqlang.
+
+Adminga ham xabar berdik. U qayta kirib ko‘radi yoki sizdan kod so‘raydi.`,
+      [...approvalRows(order).slice(0, 1), ...orderStatusRows(order).slice(-2)],
+    );
   });
 }

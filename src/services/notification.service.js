@@ -1,15 +1,21 @@
 import { RECEIPT_MAX_AGE_MS } from '../config/constants.js';
-import { SECRET_FIELDS } from '../config/secretFields.js';
-import { adminOrderRows, secretReceivedRows } from '../keyboards/admin.keyboard.js';
-import { orderStatusRows, secretRequestRows } from '../keyboards/user.keyboard.js';
+import { LOGIN_APPROVAL, SECRET_FIELDS } from '../config/secretFields.js';
+import { adminOrderRows, approvalAnsweredRows, secretReceivedRows } from '../keyboards/admin.keyboard.js';
+import { approvalRows, orderStatusRows, secretRequestRows } from '../keyboards/user.keyboard.js';
+import { createPhoto } from '../utils/photo.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
 import { adminOrderText, customerOrderText } from '../utils/views.js';
 import { findReusedProof, listUnnotifiedOrders, markAdminNotified } from './order.service.js';
 import { markBlocked } from './user.service.js';
 
+const RETRY_INTERVAL_MS = 2 * 60 * 1000;
+const approvalPhoto = createPhoto('roblox-approve.jpg');
+
 /** Messages the bot sends on its own. A delivery failure never breaks the action that caused it. */
 export function createNotificationService({ telegram, adminId }) {
+  let retryTimer = null;
+
   async function send(chatId, text, rows) {
     try {
       await telegram.sendMessage(chatId, text, messageOptions(rows));
@@ -22,9 +28,8 @@ export function createNotificationService({ telegram, adminId }) {
   }
 
   /** Sends the receipt on its own, because a caption is too short for a whole order. */
-  async function paymentProof(order) {
-    const { fileId, kind } = order.paymentProof;
-    const extra = { caption: `🧾 To‘lov cheki: ${order.orderNumber}` };
+  async function paymentProof(order, { fileId, kind } = order.paymentProof, title = 'To‘lov cheki') {
+    const extra = { caption: `🧾 ${title}: ${order.orderNumber}` };
     try {
       if (kind === 'photo') await telegram.sendPhoto(adminId, fileId, extra);
       else await telegram.sendDocument(adminId, fileId, extra);
@@ -36,9 +41,11 @@ export function createNotificationService({ telegram, adminId }) {
   }
 
   async function newOrder(order, user) {
-    if (order.paymentProof && !(await paymentProof(order))) return;
+    // The admin must hear about the order even if Telegram does not deliver the picture.
+    const proofMissing = order.paymentProof?.fileId && !(await paymentProof(order));
     const reused = await findReusedProof(order);
-    let warning = reused ? `\n\n🚨 <b>Diqqat:</b> aynan shu chek ${reused.orderNumber} buyurtmada ham yuborilgan!` : '';
+    let warning = proofMissing ? '\n\n⚠️ Chek rasmini yuborib bo‘lmadi. 🧾 «Chekni ko‘rish» tugmasini bosib ko‘ring.' : '';
+    warning += reused ? `\n\n🚨 <b>Diqqat:</b> aynan shu chek ${reused.orderNumber} buyurtmada ham yuborilgan!` : '';
     if (order.paymentProof?.submittedAt - order.createdAt > RECEIPT_MAX_AGE_MS) {
       warning += '\n\n⏰ <b>Diqqat:</b> chek buyurtmadan 2 kundan ko‘p vaqt o‘tib yuborildi.';
     }
@@ -49,17 +56,48 @@ export function createNotificationService({ telegram, adminId }) {
   return {
     newOrder,
     paymentProof,
+    /** Another picture of the album the receipt came in. */
+    morePaymentProof: (order, proof) => paymentProof(order, proof, 'Chekning qo‘shimcha rasmi'),
     admin: (text, rows) => send(adminId, text, rows),
 
     secretReceived: (order, key) =>
       send(adminId, `🔑 <b>${order.orderNumber}</b>: ${SECRET_FIELDS[key].label} keldi.`, secretReceivedRows(order, key)),
 
     /** Resolves to false if the customer could not be reached, like the next one. */
-    secretRequested: (order, key) =>
+    secretRequested: (order, key, again) =>
       send(
         order.userId.telegramId,
-        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\nAdmin buyurtmangizni bajarmoqda va sizdan <b>${SECRET_FIELDS[key].label}</b> kerak. Tugmani bosib kiriting 👇`,
+        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\n${again ? '⚠️ Oldin yuborgan ma’lumotingiz to‘g‘ri kelmadi yoki eskirdi. ' : ''}Admin buyurtmangizni bajarmoqda va sizdan ${again ? 'yangi ' : ''}<b>${SECRET_FIELDS[key].label}</b> kerak. ${SECRET_FIELDS[key].recognizable ? 'Kodni shu yerga yozing yoki tugmani bosing' : 'Tugmani bosib kiriting'} 👇`,
         secretRequestRows(order, key),
+      ),
+
+    /** Resolves to false if the customer could not be reached. */
+    async approvalRequested(order) {
+      const { telegramId } = order.userId;
+      const text = `📲 <b>Buyurtma ${order.orderNumber}: kirishni tasdiqlang</b>
+
+Admin hozir buyurtmangizni bajarish uchun Roblox akkauntingizga kiryapti. Telefoningizda <b>Roblox ilovasini oching</b>: «Are you trying to log in to a new device?» degan oyna chiqadi.
+
+1. <b>Approve</b> tugmasini bosing.
+2. Shu yerga qaytib, pastdagi yashil tugmani bosing.
+
+🔒 Faqat shu xabardan keyin, hozir chiqqan bitta oynani tasdiqlang. Bot so‘ramagan paytda chiqsa, <b>Deny</b> bosing va parolingizni almashtiring.`;
+      try {
+        if (await approvalPhoto.send(telegram, telegramId, text, approvalRows(order))) return true;
+      } catch {
+        await markBlocked(telegramId).catch(() => {});
+        return false;
+      }
+      return send(telegramId, text, approvalRows(order));
+    },
+
+    approvalAnswered: (order) =>
+      send(
+        adminId,
+        order.loginApproval.answer === LOGIN_APPROVAL.APPROVED
+          ? `✅ <b>${order.orderNumber}</b>: mijoz «Approve»ni bosganini aytdi. Kirishni davom ettiring.`
+          : `❓ <b>${order.orderNumber}</b>: mijozning telefonida tasdiqlash oynasi chiqmadi. Qayta kirib ko‘ring yoki kod so‘rang.`,
+        approvalAnsweredRows(order),
       ),
 
     unbanned: (user) => send(user.telegramId, '✅ Siz blokdan chiqarildingiz. Botdan yana foydalanishingiz mumkin: /start'),
@@ -72,8 +110,20 @@ export function createNotificationService({ telegram, adminId }) {
       ),
 
     /** Orders whose notification failed or was cut off by a restart. */
-    async retryNewOrders() {
-      for (const order of await listUnnotifiedOrders()) await newOrder(order, order.userId);
+    async retryNewOrders(quietMs = 0) {
+      for (const order of await listUnnotifiedOrders(quietMs)) await newOrder(order, order.userId);
     },
+
+    /** Keeps trying while the bot runs, so a short Telegram outage does not hide a paid order until the next restart. */
+    startRetrying() {
+      let busy = false;
+      retryTimer = setInterval(async () => {
+        if (busy) return;
+        busy = true;
+        await this.retryNewOrders(RETRY_INTERVAL_MS / 2).catch((error) => logger.error('Orders could not be announced', error));
+        busy = false;
+      }, RETRY_INTERVAL_MS);
+    },
+    stopRetrying: () => clearInterval(retryTimer),
   };
 }

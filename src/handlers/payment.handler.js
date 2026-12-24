@@ -1,6 +1,6 @@
 import { missingSecret } from '../config/secretFields.js';
 import { cancelOrderRows, orderStatusRows, paymentRows, unpaidOrderRows } from '../keyboards/user.keyboard.js';
-import { cancelUnpaidOrder, getCustomerOrder, isUnpaid, listUnpaidOrders, submitPaymentProof } from '../services/order.service.js';
+import { cancelUnpaidOrder, findOrderByAlbum, getCustomerOrder, isUnpaid, listUnpaidOrders, submitPaymentProof } from '../services/order.service.js';
 import { getPaymentDetails } from '../services/payment/index.js';
 import { AppError } from '../utils/AppError.js';
 import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
@@ -41,10 +41,11 @@ ${lines.join('\n')}
 }
 
 /** The receipt in a message: a photo, or an image/PDF sent as a file. */
-function readProof({ photo, document }) {
-  if (photo) return { kind: 'photo', fileId: photo.at(-1).file_id, fileUniqueId: photo.at(-1).file_unique_id };
+function readProof({ photo, document, media_group_id: mediaGroupId }) {
+  const album = mediaGroupId && { mediaGroupId };
+  if (photo) return { kind: 'photo', fileId: photo.at(-1).file_id, fileUniqueId: photo.at(-1).file_unique_id, ...album };
   if (document && /^(image\/|application\/pdf$)/.test(document.mime_type ?? '')) {
-    return { kind: 'document', fileId: document.file_id, fileUniqueId: document.file_unique_id };
+    return { kind: 'document', fileId: document.file_id, fileUniqueId: document.file_unique_id, ...album };
   }
   return null;
 }
@@ -76,6 +77,15 @@ export function registerPaymentHandlers(bot, { flows, notifier }) {
       if (!proof) throw new AppError('To‘lov chekining rasmini yuboring (skrinshot yoki PDF).');
       await acceptProof(ctx, getConversation(ctx, FLOW).orderId, proof);
     },
+  });
+
+  // Several pictures sent together arrive as separate messages. All of them belong to the order of the first one,
+  // otherwise the second picture would count as the receipt of another unpaid order.
+  bot.on('message', async (ctx, next) => {
+    const proof = ctx.message.media_group_id ? readProof(ctx.message) : null;
+    const order = proof && (await findOrderByAlbum(ctx.user._id, proof.mediaGroupId));
+    if (!order) return next();
+    await notifier.morePaymentProof(order, proof);
   });
 
   // Paying can take longer than the conversation lives, so a receipt is also accepted without one.

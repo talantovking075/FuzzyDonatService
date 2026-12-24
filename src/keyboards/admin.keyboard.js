@@ -1,5 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS } from '../config/constants.js';
-import { hasSecret, isInWork, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { canAskApproval, hasSecret, isInWork, LOGIN_APPROVAL, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, chunk, pagerRow } from './common.keyboard.js';
@@ -53,11 +53,24 @@ export const secretReceivedRows = (order, key) => [
   [btn('🛒 Buyurtmani ochish', `a:o:v:${order.id}`)],
 ];
 
+const askSecretButton = (order, key) => btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`);
+
+const approvalRows = (order) =>
+  canAskApproval(order)
+    ? [[btn(order.loginApproval ? '🔁 «Approve»ni qayta so‘rash' : '📲 «Approve» bosishini so‘rash', `a:o:g:${order.id}`)]]
+    : [];
+
+/** After the customer answered. Without the question on their phone Roblox usually offers a code instead. */
+export const approvalAnsweredRows = (order) => [
+  ...(order.loginApproval.answer === LOGIN_APPROVAL.MISSING ? [...approvalRows(order), [askSecretButton(order, 'roblox_code')]] : []),
+  [btn('🛒 Buyurtmani ochish', `a:o:v:${order.id}`)],
+];
+
 const secretRows = (order) =>
   secretKeysOf(order).map((key) =>
     hasSecret(order, key)
       ? [secretViewButton(order, key), btn('🔁 Qayta so‘rash', `a:o:q:${order.id}:${key}`)]
-      : [btn(`📩 ${SECRET_FIELDS[key].label} so‘rash`, `a:o:q:${order.id}:${key}`)],
+      : [askSecretButton(order, key)],
   );
 
 // userId is the customer or, right after the order was placed, only their ID.
@@ -75,6 +88,7 @@ export function adminOrderRows(order) {
   return [
     ...actions.map((next) => [btn(label(next), `a:o:${ORDER_TRANSITIONS[next].length === 0 ? 'c' : 's'}:${order.id}:${next}`)]),
     ...(isInWork(order) ? secretRows(order) : []),
+    ...approvalRows(order),
     ...(inReview ? [[btn('⚠️ Pul tushmagan', `a:o:n:${order.id}`)]] : []),
     ...(order.paymentProof?.fileId ? [[btn('🧾 Chekni ko‘rish', `a:o:r:${order.id}`)]] : []),
     ...banRow(order),

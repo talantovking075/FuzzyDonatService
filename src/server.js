@@ -117,6 +117,7 @@ async function shutdown(reason, exitCode = 0) {
     while (state.polling && !stopPolling(botApp.bot, reason)) await sleep(100);
     await pollingDone?.catch(() => {});
     botApp?.secrets.stopCleanup();
+    botApp?.notifier.stopRetrying();
     await botApp?.broadcaster.stop();
     if (isDatabaseReady()) await lock?.release();
     await disconnectDatabase();
@@ -152,7 +153,7 @@ async function main() {
   });
 
   // Not essential for serving customers, so failures are only logged.
-  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders(), secrets.startCleanup()];
+  const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders().finally(() => notifier.startRetrying()), secrets.startCleanup()];
   if (newPaymentDetails) {
     // A changed card must never go unnoticed.
     followUps.push(notifier.admin(`💳 <b>To‘lov ma’lumotlari server sozlamasi orqali o‘zgartirildi</b>\n\nMijozlar endi shu kartaga to‘laydi:\n<code>${escapeHTML(newPaymentDetails)}</code>\n\nTekshiring. O‘zgartirish: /admin → 💳 To‘lov ma’lumotlari.`));

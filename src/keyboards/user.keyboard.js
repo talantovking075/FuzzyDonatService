@@ -1,5 +1,5 @@
 import { CHANNELS } from '../config/channels.js';
-import { missingSecret, SECRET_FIELDS } from '../config/secretFields.js';
+import { isApprovalOpen, LOGIN_APPROVAL, missingSecret, requestedSecrets, SECRET_FIELDS } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
@@ -55,12 +55,21 @@ export const cancelOrderRows = (order) => [
   [btn('💳 Yo‘q, to‘lovga qaytish', `y:${order.id}`)],
 ];
 
-export const secretRequestRows = (order, key) => [[{ ...btn(`🔑 ${SECRET_FIELDS[key].label}ni kiritish`, `z:${order.id}:${key}`), style: 'primary' }]];
+export const secretRequestRows = (order, key, prefix = '') => [[{ ...btn(`🔑 ${prefix ? `${prefix}: ` : ''}${SECRET_FIELDS[key].label}ni kiritish`, `z:${order.id}:${key}`), style: 'primary' }]];
 
 export const secretInputRows = (order) => [[btn('⏭ Keyinroq', `o:${order.id}`)]];
 
+export const approvalRows = (order) => [
+  [{ ...btn('✅ «Approve»ni bosdim', `w:${order.id}:${LOGIN_APPROVAL.APPROVED}`), style: 'success' }],
+  [btn('❓ Bunday oyna chiqmadi', `w:${order.id}:${LOGIN_APPROVAL.MISSING}`)],
+];
+
+/** Login data the customer should enter now: what is always needed, then what the admin asked for. */
+const wantedSecrets = (order) => [...new Set([isUnpaid(order) ? undefined : missingSecret(order), ...requestedSecrets(order)])].filter(Boolean);
+
 export const orderStatusRows = (order) => [
-  ...(missingSecret(order) && !isUnpaid(order) ? secretRequestRows(order, missingSecret(order)) : []),
+  ...wantedSecrets(order).flatMap((key) => secretRequestRows(order, key)),
+  ...(isApprovalOpen(order) ? approvalRows(order) : []),
   ...(isUnpaid(order)
     ? [[btn('💳 To‘lov qilish / chek yuborish', `y:${order.id}`)], [btn('❌ Buyurtmani bekor qilish', `x:${order.id}`)]]
     : []),

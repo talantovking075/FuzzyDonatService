@@ -1,5 +1,5 @@
 import { ORDER_STATUS, ORDER_STATUS_LABEL, PAYMENT_STATUS, PAYMENT_STATUS_LABEL } from '../config/constants.js';
-import { acceptsSecrets, hasSecret, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
+import { acceptsSecrets, canAskApproval, hasSecret, LOGIN_APPROVAL, requestedSecrets, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
 import { demoProvider } from '../services/payment/demo.provider.js';
 import { escapeHTML } from './escapeHTML.js';
 import { formatDate } from './formatDate.js';
@@ -72,13 +72,28 @@ export function customerOrderText(order) {
 export const userLink = (user) =>
   `<a href="tg://user?id=${user.telegramId}">${escapeHTML(user.firstName || 'Foydalanuvchi')}</a>`;
 
+function secretState(order, key) {
+  if (hasSecret(order, key)) return '✅ keldi';
+  if (requestedSecrets(order).includes(key)) return '⏳ so‘raldi, kutilmoqda';
+  return SECRET_FIELDS[key].automatic ? '— hali yo‘q' : 'kerak bo‘lsa so‘rang';
+}
+
+const APPROVAL_STATE = {
+  [LOGIN_APPROVAL.APPROVED]: '✅ mijoz «Approve»ni bosdim dedi',
+  [LOGIN_APPROVAL.MISSING]: '❓ mijozda oyna chiqmadi',
+};
+
+const approvalState = ({ loginApproval }) =>
+  loginApproval ? (APPROVAL_STATE[loginApproval.answer] ?? '⏳ so‘raldi, kutilmoqda') : 'Roblox so‘rasa, mijozga yuboring';
+
 export function adminOrderText(order, user) {
   const buyer = user
     ? `${userLink(user)}${user.username ? ` (@${escapeHTML(user.username)})` : ''}\n🆔 <code>${user.telegramId}</code>`
     : 'noma’lum';
   let hint = acceptsSecrets(order)
-    ? secretKeysOf(order).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${hasSecret(order, key) ? '✅ keldi' : SECRET_FIELDS[key].automatic ? '— hali yo‘q' : 'kerak bo‘lsa so‘rang'}`).join('')
+    ? secretKeysOf(order).map((key) => `\n🔑 ${SECRET_FIELDS[key].label}: ${secretState(order, key)}`).join('')
     : '';
+  if (canAskApproval(order)) hint += `\n📲 Approve: ${approvalState(order)}`;
   if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
     hint += '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
   } else if (order.status === ORDER_STATUS.CANCELLED && isMoneyInvolved(order)) {

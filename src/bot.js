@@ -32,7 +32,7 @@ export function createBot(env) {
   const broadcaster = createBroadcastService({ telegram: bot.telegram, adminId, notifier });
   // Conversation name -> { handle(ctx, text), anyMessage?, rawText? }. Names starting with "admin:" are admin-only.
   const flows = new Map();
-  const secrets = createSecretService({ telegram: bot.telegram, adminId, botToken: env.BOT_TOKEN });
+  const secrets = createSecretService({ telegram: bot.telegram, adminId, botToken: env.BOT_TOKEN, notifier });
   const deps = { env, flows, notifier, broadcaster, secrets };
 
   bot.catch(handleUnexpectedError);

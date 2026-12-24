@@ -1,17 +1,28 @@
 import { SECRET_VISIBLE_MS } from '../config/constants.js';
-import { hasSecret, isInWork, SECRET_FIELDS, secretKeysOf, SECRETS_ACCEPTED } from '../config/secretFields.js';
+import {
+  canAskApproval,
+  hasSecret,
+  isApprovalOpen,
+  isInWork,
+  requestedSecrets,
+  SECRET_FIELDS,
+  secretKeysOf,
+  SECRETS_ACCEPTED,
+} from '../config/secretFields.js';
 import { Order } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { logger } from '../utils/logger.js';
 import { createSecretBox } from '../utils/secretBox.js';
 import { logAdminAction } from './admin-log.service.js';
-import { getOrder } from './order.service.js';
+import { getCustomerOrder, getOrder } from './order.service.js';
 
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+const BANNED = 'Mijoz bloklangan, u javob bera olmaydi. Avval blokdan chiqaring.';
+const UNREACHABLE = 'Mijozga xabar yetib bormadi: u botni bloklagan bo‘lishi mumkin.';
 const contextOf = (orderId, key) => `${orderId}:${key}`;
 
-export function createSecretService({ telegram, adminId, botToken }) {
+export function createSecretService({ telegram, adminId, botToken, notifier }) {
   const box = createSecretBox(botToken);
   let timer = null;
 
@@ -52,7 +63,10 @@ export function createSecretService({ telegram, adminId, botToken }) {
       const updated = await Order.findOneAndUpdate(
         // The status is checked again: a finished order must never get login data back.
         { _id: orderId, ...SECRETS_ACCEPTED },
-        { $set: { secrets: [...order.secrets.filter((item) => item.key !== key), entry] } },
+        {
+          $set: { secrets: [...order.secrets.filter((item) => item.key !== key), entry] },
+          $pull: { secretRequests: { key } },
+        },
         { returnDocument: 'after' },
       );
       if (!updated) throw new AppError('Bu buyurtma uchun ma’lumot endi kerak emas.');
@@ -81,11 +95,61 @@ export function createSecretService({ telegram, adminId, botToken }) {
       await logAdminAction({ adminId, action: 'order.secret_view', targetType: 'Order', targetId: orderId, targetLabel: order.orderNumber, newValue: label });
     },
 
-    /** Forgets the current value and returns the order, so the customer can be asked for a new one. */
-    async reset(orderId, key) {
+    /** Asks the customer for a (new) value. The current one is only forgotten if the customer was reached. */
+    async request(orderId, key) {
       const order = await getOrderInWork(orderId, key);
-      await Order.updateOne({ _id: orderId }, { $pull: { secrets: { key } } });
-      return order;
+      if (order.userId?.bannedAt) throw new AppError(BANNED);
+      const current = order.secrets.find((item) => item.key === key);
+      // Stored before the message is sent, because the answer can arrive at once.
+      const others = order.secretRequests.filter((item) => item.key !== key);
+      await Order.updateOne({ _id: orderId }, { $set: { secretRequests: [...others, { key, requestedAt: new Date() }] } });
+      if (!(await notifier.secretRequested(order, key, Boolean(current)))) {
+        await Order.updateOne({ _id: orderId }, { $pull: { secretRequests: { key } } });
+        throw new AppError(UNREACHABLE);
+      }
+      if (current) await Order.updateOne({ _id: orderId }, { $pull: { secrets: { key, data: current.data } } });
+    },
+
+    /** What the admin is waiting for from this customer and `text` could be the answer to: [{ order, key }]. */
+    async findRequested(userId, text) {
+      const orders = await Order.find({ userId, 'secretRequests.0': { $exists: true }, ...SECRETS_ACCEPTED }).sort({ _id: -1 });
+      const isFresh = (order, key) => {
+        const { requestedAt } = order.secretRequests.find((item) => item.key === key);
+        return Date.now() - requestedAt < SECRET_FIELDS[key].ttlMs;
+      };
+      return orders.flatMap((order) =>
+        requestedSecrets(order)
+          .filter((key) => isFresh(order, key) && SECRET_FIELDS[key].parse(text))
+          .map((key) => ({ order, key })),
+      );
+    },
+
+    /** Tells the customer that the admin is logging in now and that Roblox will ask them to approve it. */
+    async requestApproval(orderId) {
+      const order = await getOrder(orderId);
+      if (!canAskApproval(order)) throw new AppError('Kirishni tasdiqlatish faqat bajarilayotgan Roblox buyurtmasida ishlaydi.');
+      if (order.userId?.bannedAt) throw new AppError(BANNED);
+      await Order.updateOne({ _id: orderId }, { $set: { loginApproval: { requestedAt: new Date() } } });
+      if (!(await notifier.approvalRequested(order))) {
+        await Order.updateOne({ _id: orderId }, { $unset: { loginApproval: 1 } });
+        throw new AppError(UNREACHABLE);
+      }
+      await logAdminAction({ adminId, action: 'order.login_approval', targetType: 'Order', targetId: orderId, targetLabel: order.orderNumber });
+    },
+
+    /** Stores the customer's answer. The admin hears about each new answer once, however often it is tapped. */
+    async answerApproval(userId, orderId, answer) {
+      const order = await getCustomerOrder(userId, orderId);
+      if (order.loginApproval?.answer === answer) return order;
+      if (!isApprovalOpen(order)) throw new AppError('Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.');
+      const updated = await Order.findOneAndUpdate(
+        { _id: orderId, userId, 'loginApproval.requestedAt': order.loginApproval.requestedAt, ...SECRETS_ACCEPTED },
+        { $set: { 'loginApproval.answer': answer } },
+        { returnDocument: 'after' },
+      );
+      if (!updated) throw new AppError('Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.');
+      await notifier.approvalAnswered(updated);
+      return updated;
     },
 
     async startCleanup() {

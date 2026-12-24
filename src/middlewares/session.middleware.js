@@ -11,7 +11,7 @@ export const session = async (ctx, next) => {
 
   // Navigating away with a menu button leaves the form, so later text is not mistaken for an answer.
   const data = ctx.callbackQuery?.data;
-  if (data !== undefined && data !== 'noop' && !/^a?f:/.test(data)) ctx.session = null;
+  if (data !== undefined && data !== 'noop' && !/^(a?f|w):/.test(data)) ctx.session = null;
 
   await next();
 

@@ -24,6 +24,7 @@ const ACTION_LABEL = {
   'order.status': '🛒 Buyurtma holati o‘zgardi',
   'order.payment': '⚠️ To‘lov rad etildi',
   'order.secret_view': '🔑 Login ma’lumoti ko‘rildi',
+  'order.login_approval': '📲 Kirishni tasdiqlash so‘raldi',
   'user.ban': '🚫 Mijoz bloklandi',
   'user.unban': '✅ Mijoz blokdan chiqarildi',
   'setting.update': '⚙️ Sozlama o‘zgartirildi',

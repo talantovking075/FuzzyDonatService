@@ -2,8 +2,9 @@
 //
 // Callback data prefixes:
 //   f:   step of the customer's order form      af:  step of an admin form
-//   a:   admin panel                            anything else: customer navigation
-// Pressing any button without the f:/af: prefix leaves the current form (see session.middleware.js).
+//   w:   answer to "approve the login"           a:   admin panel
+//   anything else: customer navigation
+// Pressing any button without the f:/af:/w: prefix leaves the current form (see session.middleware.js).
 
 export const btn = (text, data) => ({ text, callback_data: data });
 

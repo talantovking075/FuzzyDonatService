@@ -10,7 +10,7 @@ import { resolveLines } from './product.service.js';
 
 const OPEN_STATUSES = [ORDER_STATUS.PENDING, ORDER_STATUS.CONFIRMED, ORDER_STATUS.PROCESSING];
 /** A finished order keeps what was bought and the price; all account data is erased. */
-const ERASED = { customerInfo: [], secrets: [] };
+const ERASED = { customerInfo: [], secrets: [], secretRequests: [] };
 const newestFirst = { createdAt: -1, _id: -1 };
 
 /** Every piece of information the ordered products need, each asked only once. */
@@ -117,6 +117,9 @@ export async function submitPaymentProof(userId, orderId, proof) {
   return order;
 }
 
+/** The order whose receipt was the first picture of this album, if any. */
+export const findOrderByAlbum = (userId, mediaGroupId) => Order.findOne({ userId, 'paymentProof.mediaGroupId': mediaGroupId });
+
 /** Another order that was submitted with the very same picture, if any. */
 export const findReusedProof = (order) =>
   order.paymentProof &&
@@ -218,5 +221,7 @@ export async function changeOrderStatus(id, nextStatus, adminId) {
   return getOrder(id);
 }
 
-export const listUnnotifiedOrders = () => Order.find({ adminNotified: false }).sort({ createdAt: 1 }).populate('userId');
+/** Orders the admin does not know about. `quietMs` skips those that are probably being announced right now. */
+export const listUnnotifiedOrders = (quietMs = 0) =>
+  Order.find({ adminNotified: false, updatedAt: { $not: { $gt: new Date(Date.now() - quietMs) } } }).sort({ createdAt: 1 }).populate('userId');
 export const markAdminNotified = (id) => Order.updateOne({ _id: id }, { $set: { adminNotified: true } });

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { CURRENCY, ORDER_STATUS, PAYMENT_STATUS } from '../config/constants.js';
+import { LOGIN_APPROVAL } from '../config/secretFields.js';
 
 const ObjectId = mongoose.Schema.Types.ObjectId;
 
@@ -32,6 +33,8 @@ const paymentProofSchema = new mongoose.Schema(
     fileUniqueId: { type: String, required: true },
     kind: { type: String, enum: ['photo', 'document'] },
     submittedAt: { type: Date, required: true },
+    // Set if the picture was part of an album, so the other pictures of it are recognized.
+    mediaGroupId: { type: String },
   },
   { _id: false },
 );
@@ -43,6 +46,16 @@ const secretSchema = new mongoose.Schema(
     data: { type: String, required: true },
     expiresAt: { type: Date, required: true },
   },
+  { _id: false },
+);
+
+const secretRequestSchema = new mongoose.Schema(
+  { key: { type: String, required: true }, requestedAt: { type: Date, required: true } },
+  { _id: false },
+);
+
+const loginApprovalSchema = new mongoose.Schema(
+  { requestedAt: { type: Date, required: true }, answer: { type: String, enum: Object.values(LOGIN_APPROVAL) } },
   { _id: false },
 );
 
@@ -69,6 +82,10 @@ const orderSchema = new mongoose.Schema(
     paymentStatus: { type: String, required: true, enum: Object.values(PAYMENT_STATUS) },
     paymentProof: { type: paymentProofSchema, default: undefined },
     secrets: { type: [secretSchema], default: [] },
+    // Login data the admin is waiting for.
+    secretRequests: { type: [secretRequestSchema], default: [] },
+    // The customer was asked to approve the login on their phone (Roblox).
+    loginApproval: { type: loginApprovalSchema, default: undefined },
     // Messages in the admin's chat that show login data and still have to be deleted.
     secretMessageIds: { type: [Number], default: [] },
     // One per confirmation screen; the unique index makes duplicate submissions impossible.
