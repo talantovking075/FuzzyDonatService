@@ -62,6 +62,17 @@ export const CUSTOMER_FIELDS = Object.freeze({
       (value) => `@${value.replace(/^(?:@|(?:https:\/\/)?t\.me\/)/, '')}`,
     ),
   },
+  telegram_phone: {
+    label: 'Telegram raqam',
+    prompt:
+      'Stars/Premium oladigan Telegram akkauntingiz <b>telefon raqamini</b> xalqaro ko‘rinishda yuboring, masalan: <code>+998901234567</code>.\n\nℹ️ Biz shu akkauntga kirib, ichidan to‘ldiramiz. Kirish kodini keyin shu bot so‘raydi. Gmail yoki boshqa parol kerak emas.',
+    example: '+998901234567',
+    // International number; punctuation is dropped and a leading + is added.
+    parse: (raw) => {
+      const value = raw.trim().replace(/[\s()-]/g, '');
+      return /^\+?\d{7,15}$/.test(value) ? (value.startsWith('+') ? value : `+${value}`) : null;
+    },
+  },
   game_id: {
     label: 'O‘yin ID',
     prompt: 'O‘yindagi <b>ID</b>ingizni yuboring.',

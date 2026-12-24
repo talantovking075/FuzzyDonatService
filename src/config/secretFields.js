@@ -1,6 +1,11 @@
 import { ORDER_STATUS } from './constants.js';
 
 /** Accepts "123456" and "123 456", also inside a copied sentence, as long as there is only one such number. */
+const fiveDigits = (raw) => {
+  const code = raw.replace(/[\s-]/g, '');
+  return /^\d{5}$/.test(code) ? code : null;
+};
+
 const sixDigits = (raw) => {
   const code = raw.replace(/[\s-]/g, '');
   if (/^\d{6}$/.test(code)) return code;
@@ -70,6 +75,36 @@ export const SECRET_FIELDS = Object.freeze({
       'Admin hozir akkauntingizga kiryapti. Roblox’da saqlab qo‘ygan zaxira kodlaringizdan (<b>Backup Codes</b>) faqat <b>bittasini</b> yuboring. U bir marta ishlaydi.\n\n⚠️ Qolgan kodlarni hech kimga, shu botga ham yubormang.',
     error: 'Faqat bitta zaxira kodni yuboring (8–12 ta harf va raqam).',
     parse: backupCode,
+  },
+  // Telegram Stars/Premium delivered by logging in to the customer's own account.
+  telegram_login_code: {
+    label: 'Telegram kod',
+    neededWith: 'telegram_phone',
+    automatic: false,
+    recognizable: true,
+    // Telegram invalidates the code quickly and a new login attempt replaces it.
+    ttlMs: 5 * 60 * 1000,
+    prompt:
+      'Admin hozir akkauntingizga kirmoqda. Telegram <b>ilovangizga</b> (yoki SMS orqali) 5 xonali <b>kod</b> keldi. Uni <b>darhol</b> yuboring, kod tez eskiradi.\n\n⚠️ Telegram kodini odatda hech kimga bermaysiz. Buni faqat hozir, biz yetkazishni boshlaganimiz uchun yuboryapsiz. Buyurtma tugagach, Telegram → Sozlamalar → Qurilmalar bo‘limidan boshqa sessiyalarni yopib qo‘ying.',
+    error: 'Kod 5 ta raqamdan iborat bo‘lishi kerak, masalan: 12345',
+    parse: fiveDigits,
+  },
+  telegram_cloud_password: {
+    label: 'Telegram 2-bosqich parol',
+    neededWith: 'telegram_phone',
+    automatic: false,
+    // Only accounts with two-step verification have it; the customer can say they have none.
+    optional: true,
+    missingLabel: '❌ Menda bunday parol yo‘q',
+    ttlMs: 30 * 60 * 1000,
+    prompt:
+      'Akkauntingizda <b>2-bosqichli tasdiqlash (cloud password)</b> yoqilgan bo‘lsa, Telegram hozir shu <b>parolni</b> so‘rayapti. Uni yuboring.\n\nAgar bunday parolingiz bo‘lmasa, pastdagi tugmani bosing.\n\n⚠️ Bu — Telegramdagi 2-bosqich parolingiz, akkauntingiz PIN-kodi emas. Buyurtma tugagach, uni almashtirib qo‘yishingizni tavsiya qilamiz.',
+    error: 'Parolni bitta qatorda yuboring (1–256 belgi).',
+    // A password is kept as typed, only a trailing newline is dropped.
+    parse: (raw) => {
+      const value = raw.replace(/\n+$/, '');
+      return /^[^\n]{1,256}$/.test(value) ? value : null;
+    },
   },
   supercell_code: {
     label: 'Supercell kod',

@@ -57,6 +57,8 @@ test('customer information', () => {
     ['steam_account', 'https://steamcommunity.com/id/gaben/', 'https://steamcommunity.com/id/gaben/'],
     ['telegram_username', 'durov', '@durov'],
     ['telegram_username', 'https://t.me/durov', '@durov'],
+    ['telegram_phone', '+998 90 123 45 67', '+998901234567'],
+    ['telegram_phone', '998901234567', '+998901234567'],
     ['delivery_info', 'ID:  42', 'ID: 42'],
   ];
   for (const [key, raw, expected] of valid) assert.equal(parseCustomerField(key, raw), expected);
@@ -69,6 +71,8 @@ test('customer information', () => {
     ['roblox_username', '_x_'],
     ['steam_account', 'https://evil.com/id/x'],
     ['telegram_username', '@a b'],
+    ['telegram_phone', '12345'],
+    ['telegram_phone', '+12345678901234567'],
     ['delivery_info', 'login: x parol: 123'],
     ['delivery_info', undefined],
     ['unknown', 'x'],

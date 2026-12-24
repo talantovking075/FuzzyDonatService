@@ -59,8 +59,12 @@ export const cancelOrderRows = (order) => [
 export const secretRequestRows = (order, key, prefix = '') => [[{ ...btn(`🔑 ${prefix ? `${prefix}: ` : ''}${SECRET_FIELDS[key].label}ni kiritish`, `z:${order.id}:${key}`), style: 'primary' }]];
 
 /** For codes only: the customer may not have the kind of code the admin asked for. */
-export const noCodeRows = (order, key) =>
-  SECRET_FIELDS[key].recognizable && requestedSecrets(order).includes(key) ? [[btn('❓ Kod kelmadi / menda yo‘q', `w:${order.id}:no:${key}`)]] : [];
+export const noCodeRows = (order, key) => {
+  const field = SECRET_FIELDS[key];
+  return (field.recognizable || field.optional) && requestedSecrets(order).includes(key)
+    ? [[btn(field.missingLabel ?? '❓ Kod kelmadi / menda yo‘q', `w:${order.id}:no:${key}`)]]
+    : [];
+};
 
 export const secretInputRows = (order, key) => [...noCodeRows(order, key), [btn('⏭ Keyinroq', `o:${order.id}`)]];
 

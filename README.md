@@ -82,6 +82,21 @@ The admin enters the card in `/admin` → 💳 To‘lov ma’lumotlari. From the
 
 The bot never asks for card PINs, CVV or bank codes.
 
+## Telegram Stars and Premium by login
+
+Stars and Premium can be delivered in two ways, chosen per product under 👤 *Mijoz ma'lumoti*:
+
+- **Qabul qiluvchi** (`telegram_username`): the shop gifts to a username. Nothing secret is needed. **Prefer this.**
+- **Telegram raqam** (`telegram_phone`): the shop logs in to the customer's own account and tops it up from inside. The
+  admin requests a **Telegram kod** (the 5-digit login code) and, if the account has two-step verification, the
+  **cloud password**. Both are encrypted, expire on their own and are erased when the order ends, like the Roblox data.
+
+> **The login route is far riskier than a game login.** The Telegram code and cloud password give full access to the
+> account: private chats, contacts, and any other service that verifies through that number. Telegram itself tells users
+> never to share login codes. Only use this route when gifting to a username is not possible, make sure the customer
+> understands it, and keep the admin Telegram account and the server locked down. The customer is told to end other
+> sessions and change the cloud password once the order is done.
+
 ## Reminders and reviews
 
 - An unpaid order is reminded after 1 hour and cancelled after 2 days (at least a day after the reminder). A receipt that the
