@@ -59,11 +59,10 @@ body {
   border-bottom: 1px solid rgba(242, 180, 0, 0.2);
 }
 .brand { display: flex; align-items: center; gap: 11px; }
-.brand-mark {
-  display: grid; place-items: center;
-  width: 40px; height: 40px; border-radius: 12px; font-size: 21px;
-  background: linear-gradient(135deg, var(--gold), #d08f00); color: #2a1400;
-  box-shadow: 0 4px 14px rgba(242, 180, 0, 0.35);
+.brand-logo {
+  width: 44px; height: 44px; border-radius: 12px; object-fit: cover; display: block;
+  border: 1px solid rgba(242, 180, 0, 0.35);
+  box-shadow: 0 4px 14px rgba(224, 32, 44, 0.4);
 }
 .brand-name { font-weight: 800; font-size: 18px; letter-spacing: 0.3px; color: #fff; }
 .brand-name span { color: var(--gold); }
@@ -271,10 +270,10 @@ body {
   border: 0; background: transparent; cursor: pointer; padding: 6px 4px; border-radius: 12px; color: var(--muted);
   transition: color 0.16s ease;
 }
-.tab-item .ti { font-size: 20px; filter: grayscale(0.4); opacity: 0.75; transition: transform 0.16s ease, opacity 0.16s ease; }
+.tab-item .ti { width: 23px; height: 23px; opacity: 0.8; transition: transform 0.16s ease, opacity 0.16s ease; }
 .tab-item .tl { font-size: 11px; font-weight: 700; }
 .tab-item.active { color: var(--gold); }
-.tab-item.active .ti { filter: none; opacity: 1; transform: translateY(-2px) scale(1.08); }
+.tab-item.active .ti { opacity: 1; transform: translateY(-2px) scale(1.08); filter: drop-shadow(0 2px 6px rgba(242, 180, 0, 0.5)); }
 
 .toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(43, 37, 51, 0.92); color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14px; box-shadow: var(--shadow); z-index: 50; max-width: 90%; text-align: center; border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .file-input { display: none; }

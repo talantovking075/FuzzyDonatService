@@ -6,13 +6,13 @@
     <meta name="referrer" content="same-origin" />
     <title>FUZZY PAY</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=5" />
   </head>
   <body>
     <canvas id="petals" aria-hidden="true"></canvas>
     <header class="app-header">
       <div class="brand">
-        <span class="brand-mark">⚡</span>
+        <img class="brand-logo" src="brand.jpg?v=1" alt="FUZZY" />
         <div>
           <div class="brand-name"><span>FUZZY</span> PAY</div>
           <div class="brand-sub">Donat servis</div>
@@ -23,14 +23,23 @@
     <main id="screen" class="screen" aria-live="polite"></main>
 
     <nav class="tabbar" id="tabbar">
-      <button class="tab-item" data-tab="shop" type="button"><span class="ti">🛍</span><span class="tl">Do‘kon</span></button>
-      <button class="tab-item" data-tab="orders" type="button"><span class="ti">📦</span><span class="tl">Buyurtmalar</span></button>
-      <button class="tab-item" data-tab="profile" type="button"><span class="ti">👤</span><span class="tl">Profil</span></button>
+      <button class="tab-item" data-tab="shop" type="button">
+        <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span class="tl">Do‘kon</span>
+      </button>
+      <button class="tab-item" data-tab="orders" type="button">
+        <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        <span class="tl">Buyurtmalar</span>
+      </button>
+      <button class="tab-item" data-tab="profile" type="button">
+        <svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="tl">Profil</span>
+      </button>
     </nav>
 
     <div id="toast" class="toast" role="status" hidden></div>
 
     <script src="petals.js?v=1"></script>
-    <script src="app.js?v=4"></script>
+    <script src="app.js?v=5"></script>
   </body>
 </html>

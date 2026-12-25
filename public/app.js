@@ -22,6 +22,7 @@ const LOGOS = {
   'pubg-mobile': 'logos/pubg-mobile.png',
   'standoff-2': 'logos/standoff-2.png',
   roblox: 'logos/roblox.png',
+  steam: 'logos/steam.png',
   'telegram-stars': 'logos/telegram-stars.png',
   'telegram-premium': 'logos/telegram-premium.png',
 };
