@@ -27,6 +27,7 @@ export const serializeProduct = (product) => ({
 
 export const serializeGame = (game, products) => ({
   id: game.id,
+  slug: game.slug,
   name: game.name,
   emoji: game.emoji,
   description: game.description ?? '',

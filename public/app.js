@@ -16,6 +16,17 @@ const state = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => `${Number(n).toLocaleString('ru-RU')} so‘m`;
 
+// Game logos bundled with the app (by slug). Falls back to a DB imageUrl, then the emoji.
+const LOGOS = {
+  'brawl-stars': 'logos/brawl-stars.png',
+  'pubg-mobile': 'logos/pubg-mobile.png',
+  'standoff-2': 'logos/standoff-2.png',
+  roblox: 'logos/roblox.png',
+  'telegram-stars': 'logos/telegram-stars.png',
+  'telegram-premium': 'logos/telegram-premium.png',
+};
+const logoOf = (game) => LOGOS[game.slug] || game.imageUrl || null;
+
 let toastTimer;
 function toast(msg) {
   toastEl.textContent = msg;
@@ -162,10 +173,11 @@ function viewCatalog() {
 
 function gameCard(game) {
   const min = Math.min(...game.products.map((p) => p.price));
-  const icon = game.imageUrl ? `<img src="${esc(game.imageUrl)}" alt="" />` : esc(game.emoji);
+  const logo = logoOf(game);
+  const icon = logo ? `<img src="${esc(logo)}" alt="" loading="lazy" />` : `<span class="gemoji">${esc(game.emoji)}</span>`;
   return `
     <div class="gcard" data-game="${game.id}" data-emoji="${esc(game.emoji)}">
-      <div class="gicon">${icon}</div>
+      <div class="gicon${logo ? ' has-logo' : ''}">${icon}</div>
       <div><div class="gname">${esc(game.name)}</div><div class="gsub">${esc(game.description || 'To‘ldirish xizmati')}</div></div>
       <div class="gcard-foot">
         <div class="gprice"><span class="from">dan</span>${money(min)}</div>
@@ -205,8 +217,10 @@ function viewGame(view) {
     sections.length > 1
       ? `<div class="tabs">${sections.map((s) => `<button class="tab ${s === active ? 'active' : ''}" data-tab="${s.type}">${esc(s.label)}</button>`).join('')}</div>`
       : '';
+  const logo = logoOf(game);
+  const ptIcon = logo ? `<span class="pt-logo"><img src="${esc(logo)}" alt="" /></span>` : `<span class="pt-emoji">${esc(game.emoji)}</span>`;
   screen.innerHTML = `
-    <div class="page-title"><span class="pt-emoji">${esc(game.emoji)}</span>${esc(game.name)}</div>
+    <div class="page-title">${ptIcon}${esc(game.name)}</div>
     ${tabs}
     ${active.products.map(productRow).join('')}
     ${cartBar()}`;
