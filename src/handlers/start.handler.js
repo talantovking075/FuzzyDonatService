@@ -33,7 +33,7 @@ const ABOUT = 'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘
 
 export async function showMainMenu(ctx) {
   const text = welcomeText(ctx.from.first_name);
-  const rows = mainMenuRows(ctx.me);
+  const rows = mainMenuRows(ctx.me, ctx.webAppUrl);
   if (!(await welcomePhoto.send(ctx.telegram, ctx.chat.id, text, rows))) {
     await render(ctx, text, rows);
     return;

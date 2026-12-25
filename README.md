@@ -1,7 +1,8 @@
 # FUZZY PAY
 
 A Telegram bot shop for game top-ups and digital products. Customers order and the Super Admin manages the
-whole shop inside Telegram. The interface is in Uzbek (Latin). There is no website and no Mini App.
+whole shop inside Telegram. The interface is in Uzbek (Latin). There is also an optional
+[Mini App](#mini-app): the same shop as a web page inside Telegram, served by the same server.
 
 > **Payments are checked by hand.** Customers transfer money to the shop's card and send a picture of the receipt; the
 > admin confirms it and delivers the order. Until the admin enters a card, the bot runs in DEMO mode and takes orders
@@ -35,7 +36,8 @@ npm run dev
 | `MONGODB_URI` | yes | Atlas connection string, including the database name (`…mongodb.net/fuzzy_pay?…`) |
 | `ADMIN_TELEGRAM_ID` | yes | Numeric ID of the only Super Admin |
 | `PAYMENT_DETAILS` | no | Card shown to customers, `\|` starts a new line. A new or changed value is applied once at the next start; later changes in `/admin` stay |
-| `PORT` | no | Health-check port, default `3000` |
+| `PORT` | no | Port for the health check, the Mini App API and its static files, default `3000` |
+| `WEBAPP_URL` | no | Public `https://` address of this server (the Railway domain). Set it to turn on the [Mini App](#mini-app); without it the Mini App is not offered |
 | `NODE_ENV` | no | `production` on the server |
 
 | Script | |
@@ -150,12 +152,38 @@ Providers live in `src/services/payment/`. Before adding an automatic one:
 - set `paymentStatus: 'paid'` only from such a verified callback;
 - keep the keys in environment variables.
 
+## Mini App
+
+The same shop as a web page that opens inside Telegram: browse the catalog, fill a cart, place an order,
+upload the payment receipt and follow **Buyurtmalarim** — all without leaving Telegram. It is additive; the bot
+chat keeps working exactly as before.
+
+To turn it on, set `WEBAPP_URL` to this server's public `https://` address (the Railway domain). On the next
+start the bot points its chat **menu button** at the Mini App for every user, and the main menu shows a
+**🛍 Do‘konni ochish (ilova)** button. You can also set the same URL by hand in
+[@BotFather](https://t.me/BotFather) → *Bot Settings* → *Menu Button*.
+
+How it is built:
+
+- The Express server (`src/server.js`) serves the static front-end from `public/` and a small JSON API from
+  `src/api/`. No separate host is needed.
+- Every API request carries Telegram's signed `initData`. The server recomputes the HMAC with the bot token
+  (`src/utils/initData.js`) and rejects anything whose signature or age is wrong. **The bot token never reaches
+  the browser.** Requests are rate-limited per user and the signature expires after 24 hours.
+- The API reuses the bot's own services: the catalog, the order state machine, idempotency, the price-change
+  check and the receipt pipeline are the same code, so the Mini App and the bot can never disagree. A receipt
+  uploaded in the Mini App is sent to Telegram to obtain a `file_id`, then goes through the usual admin review.
+- **Login data stays in the bot chat on purpose.** Passwords, one-time codes, the Roblox phone approval and the
+  "which experiences" screen are encrypted and short-lived; the Mini App only shows that such a step is pending
+  and offers a button to continue in the chat.
+
 ## How it works
 
 ```
 src/
-  server.js      process lifecycle: health check, database, polling lock, polling, graceful shutdown
+  server.js      process lifecycle: health check + Mini App server, database, polling lock, polling, shutdown
   bot.js         middleware order and handler registration
+  api/           the Mini App's signed HTTP API and its JSON serializers
   config/        environment, constants, database, customer information types and their validation
   models/        Mongoose schemas and indexes
   services/      business rules and database access (no Telegram formatting)
@@ -164,6 +192,7 @@ src/
   middlewares/   admin guard, user registration, rate limit, conversation state, errors
   seeds/         initial catalog
   assets/        welcome picture
+public/          the Mini App front-end (static HTML, CSS and JS)
 ```
 
 - **Orders** are created from current database values. If a price changed while the customer was ordering, they see the new

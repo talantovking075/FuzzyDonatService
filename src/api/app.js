@@ -1,0 +1,225 @@
+import express from 'express';
+import { isDatabaseReady } from '../config/database.js';
+import { PAYMENT_STATUS } from '../config/constants.js';
+import {
+  cancelUnpaidOrder,
+  createOrder,
+  getCustomerOrder,
+  isUnpaid,
+  listCustomerOrders,
+  submitPaymentProof,
+} from '../services/order.service.js';
+import { getActiveGame, listActiveGames } from '../services/game.service.js';
+import { listActiveProducts } from '../services/product.service.js';
+import { getPaymentDetails, getPaymentProvider } from '../services/payment/index.js';
+import { registerUser } from '../services/user.service.js';
+import { AppError } from '../utils/AppError.js';
+import { verifyInitData } from '../utils/initData.js';
+import { logger } from '../utils/logger.js';
+import { fieldMeta, serializeGame, serializeOrder } from './serialize.js';
+
+/** Every active product of a category, following the catalog's own pagination. */
+async function allActiveProducts(gameId) {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const result = await listActiveProducts(gameId, page);
+    items.push(...result.items);
+    if (page >= result.pages || result.items.length === 0) return items;
+  }
+}
+
+const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
+const RECEIPT_TYPES = { 'image/jpeg': 'photo', 'image/png': 'photo', 'image/webp': 'photo', 'application/pdf': 'document' };
+
+/** Fixed-window per-user limiter. Keeps the Mini App from being used to flood Telegram or the database. */
+function createLimiter() {
+  const windows = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of windows) if (entry.resetAt <= now) windows.delete(key);
+  }, 60_000).unref();
+  return (key, max, windowMs) => {
+    const now = Date.now();
+    const entry = windows.get(key);
+    if (!entry || entry.resetAt <= now) {
+      windows.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (entry.count >= max) return false;
+    entry.count += 1;
+    return true;
+  };
+}
+
+/**
+ * The HTTP API behind the Telegram Mini App. Every request is signed by Telegram; the bot token only ever
+ * recomputes the signature here and is never sent to the browser. All amounts and answers are re-checked
+ * against the database, exactly like the bot's own order flow.
+ */
+export function createApiRouter({ env, telegram, notifier }) {
+  const router = express.Router();
+  const rateLimit = createLimiter();
+  const route = (handler) => (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch((error) => {
+      if (error instanceof AppError) return res.status(400).json({ error: error.message });
+      logger.error('Mini App request failed', error);
+      res.status(500).json({ error: 'Kutilmagan xatolik. Birozdan so‘ng urinib ko‘ring.' });
+    });
+  };
+
+  router.use((req, res, next) => {
+    if (!isDatabaseReady()) return res.status(503).json({ error: 'Server tayyorlanmoqda. Birozdan so‘ng urinib ko‘ring.' });
+    next();
+  });
+
+  // Authenticates every call: a valid Telegram signature, then the matching customer record.
+  router.use(
+    route(async (req, res, next) => {
+      const tgUser = verifyInitData(req.get('x-telegram-init-data'), env.BOT_TOKEN);
+      if (!rateLimit(`r:${tgUser.id}`, 150, 60_000)) throw new AppError('Juda ko‘p so‘rov. Biroz kuting.');
+      const user = await registerUser({ id: tgUser.id, username: tgUser.username, first_name: tgUser.first_name });
+      if (user.bannedAt) throw new AppError('Akkauntingiz bloklangan. Admin bilan bog‘laning.');
+      req.user = user;
+      req.tgUser = tgUser;
+      next();
+    }),
+  );
+
+  const write = (req) => {
+    if (!rateLimit(`w:${req.tgUser.id}`, 20, 60_000)) throw new AppError('Juda tez-tez buyurtma qilyapsiz. Biroz kuting.');
+  };
+
+  router.get(
+    '/config',
+    route((req, res) => {
+      res.json({
+        shopName: 'FUZZY PAY',
+        admin: env.ADMIN_TELEGRAM_ID,
+        user: { telegramId: req.user.telegramId, firstName: req.user.firstName, username: req.user.username },
+      });
+    }),
+  );
+
+  router.get(
+    '/catalog',
+    route(async (req, res) => {
+      const games = await listActiveGames();
+      const catalog = [];
+      for (const game of games) {
+        const items = await allActiveProducts(game.id);
+        if (items.length > 0) catalog.push(serializeGame(game, items));
+      }
+      const fieldKeys = [...new Set(catalog.flatMap((game) => game.products.flatMap((product) => product.requiredFields)))];
+      const fields = Object.fromEntries(fieldKeys.map((key) => [key, fieldMeta(key)]).filter(([, meta]) => meta));
+      res.json({ games: catalog, fields });
+    }),
+  );
+
+  router.get(
+    '/games/:id/products',
+    route(async (req, res) => {
+      const game = await getActiveGame(req.params.id);
+      res.json(serializeGame(game, await allActiveProducts(game.id)));
+    }),
+  );
+
+  router.get(
+    '/orders',
+    route(async (req, res) => {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const result = await listCustomerOrders(req.user._id, page);
+      res.json({ orders: result.items.map(serializeOrder), page: result.page, pages: result.pages, total: result.total });
+    }),
+  );
+
+  router.get(
+    '/orders/:id',
+    route(async (req, res) => {
+      const order = await getCustomerOrder(req.user._id, req.params.id);
+      res.json({ order: serializeOrder(order), paymentDetails: isUnpaid(order) ? await getPaymentDetails() : null });
+    }),
+  );
+
+  router.post(
+    '/orders',
+    express.json({ limit: '32kb' }),
+    route(async (req, res) => {
+      write(req);
+      const { items, answers, idempotencyKey } = req.body ?? {};
+      if (!/^[a-f\d]{16,64}$/i.test(idempotencyKey ?? '')) throw new AppError('Buyurtmani qaytadan boshlang.');
+      if (!Array.isArray(items) || items.length === 0 || items.length > 10) throw new AppError('Savat bo‘sh yoki juda katta.');
+      const clean = items.map((item) => {
+        const quantity = Number(item?.quantity);
+        const price = Number(item?.price);
+        if (!/^[a-f\d]{24}$/i.test(item?.productId ?? '') || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || !Number.isInteger(price) || price < 1) {
+          throw new AppError('Savat ma’lumotlari noto‘g‘ri. Savatni qaytadan oching.');
+        }
+        return { productId: String(item.productId), quantity, price };
+      });
+
+      const shownOffer = clean.map((item) => `${item.productId}:${item.quantity}:${item.price}`).join('|');
+      const { order, created, changed } = await createOrder({
+        user: req.user,
+        items: clean.map(({ productId, quantity }) => ({ productId, quantity })),
+        shownOffer,
+        answers: answers ?? {},
+        idempotencyKey,
+        paymentProvider: await getPaymentProvider(),
+      });
+      if (changed) return res.status(409).json({ changed: true, error: 'Narx yoki mahsulot o‘zgardi. Savatni qaytadan oching.' });
+
+      const needsPayment = order.paymentStatus === PAYMENT_STATUS.AWAITING;
+      if (!needsPayment && created) await notifier.newOrder(order, req.user);
+      res.json({
+        order: serializeOrder(order),
+        created,
+        needsPayment,
+        paymentDetails: needsPayment ? await getPaymentDetails() : null,
+      });
+    }),
+  );
+
+  router.post(
+    '/orders/:id/receipt',
+    express.raw({ type: () => true, limit: RECEIPT_MAX_BYTES }),
+    route(async (req, res) => {
+      write(req);
+      const kind = RECEIPT_TYPES[(req.get('content-type') ?? '').split(';')[0].trim().toLowerCase()];
+      if (!kind) throw new AppError('Faqat rasm (JPG/PNG) yoki PDF yuboring.');
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError('Chek fayli bo‘sh.');
+
+      // Confirm the order is this customer's and still awaiting payment before spending a Telegram upload on it.
+      const order = await getCustomerOrder(req.user._id, req.params.id);
+      if (!isUnpaid(order)) throw new AppError('Bu buyurtma uchun to‘lov kutilmayapti.');
+
+      const file = { source: req.body };
+      const caption = `🧾 Chek: ${order.orderNumber}`;
+      let message;
+      try {
+        message =
+          kind === 'photo'
+            ? await telegram.sendPhoto(req.user.telegramId, file, { caption })
+            : await telegram.sendDocument(req.user.telegramId, { ...file, filename: 'chek.pdf' }, { caption });
+      } catch (error) {
+        logger.warn('Mini App receipt upload could not be delivered', { order: order.orderNumber, reason: error.message });
+        throw new AppError('Chekni yuklab bo‘lmadi. Botni oching va chekni chatга yuboring.');
+      }
+      const sent = kind === 'photo' ? message.photo.at(-1) : message.document;
+      const proof = { kind, fileId: sent.file_id, fileUniqueId: sent.file_unique_id };
+      const updated = await submitPaymentProof(req.user._id, order.id, proof);
+      await notifier.newOrder(updated, req.user);
+      res.json({ order: serializeOrder(updated) });
+    }),
+  );
+
+  router.post(
+    '/orders/:id/cancel',
+    route(async (req, res) => {
+      write(req);
+      const order = await cancelUnpaidOrder(req.user._id, req.params.id);
+      res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  return router;
+}

@@ -5,12 +5,13 @@ import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
 
-export function mainMenuRows(botUsername) {
+export function mainMenuRows(botUsername, webAppUrl = null) {
   const share = new URLSearchParams({
     url: `https://t.me/${botUsername}`,
     text: 'FUZZY PAY — o‘yin donatlari, Telegram Stars va Premium do‘koni',
   });
   return [
+    ...(webAppUrl ? [[{ text: '🛍 Do‘konni ochish (ilova)', web_app: { url: webAppUrl }, style: 'primary' }]] : []),
     [{ ...btn('🛍 Xaridni boshlash', 'c'), style: 'primary' }],
     [btn('👤 Profil', 'u'), btn('📦 Buyurtmalarim', 'h:0')],
     [btn('🧺 Savat', 'k'), { text: '🎁 Do‘stga ulashish', url: `https://t.me/share/url?${share.toString().replaceAll('+', '%20')}` }],

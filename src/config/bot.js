@@ -41,3 +41,7 @@ export async function publishCommands(telegram, adminId) {
     scope: { type: 'chat', chat_id: adminId },
   });
 }
+
+/** Points the chat menu button at the Mini App, so every user has a one-tap entry to the shop. */
+export const setMenuButton = (telegram, url) =>
+  telegram.setChatMenuButton({ menuButton: { type: 'web_app', text: '🛍 Do‘kon', web_app: { url } } });

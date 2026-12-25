@@ -1,6 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createApiRouter } from './api/app.js';
 import { createBot } from './bot.js';
-import { ALLOWED_UPDATES, publishCommands } from './config/bot.js';
+import { ALLOWED_UPDATES, publishCommands, setMenuButton } from './config/bot.js';
 import { connectDatabase, disconnectDatabase, isDatabaseReady } from './config/database.js';
 import { loadEnv } from './config/env.js';
 import { seed } from './seeds/initialProducts.js';
@@ -10,6 +12,8 @@ import { escapeHTML } from './utils/escapeHTML.js';
 import { logger } from './utils/logger.js';
 import { sleep } from './utils/sleep.js';
 
+const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
+
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 
 const state = { telegramReady: false, polling: false, stopping: false };
@@ -18,8 +22,11 @@ let botApp;
 let lock;
 let pollingDone;
 
-/** The only HTTP endpoint. A new deployment is healthy even while it waits for the old one to stop polling. */
-function startHealthServer(port) {
+/**
+ * The HTTP server: the health check (a new deployment is healthy even while it waits for the old one to stop
+ * polling), the Mini App's signed API, and the Mini App's static files. The bot keeps working with or without it.
+ */
+function startWebServer(port, { bot, notifier }, env) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (req, res) => {
@@ -31,6 +38,9 @@ function startHealthServer(port) {
       uptime: Math.round(process.uptime()),
     });
   });
+  app.use('/api', createApiRouter({ env, telegram: bot.telegram, notifier }));
+  // The Mini App front-end. index.html is served at "/" so WEBAPP_URL can point at the domain root.
+  app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: '1h' }));
   return new Promise((resolve, reject) => {
     server = app.listen(port, (error) => (error ? reject(error) : resolve()));
   });
@@ -134,8 +144,8 @@ async function main() {
   botApp = createBot(env);
   const { bot, notifier, broadcaster, reminders, secrets } = botApp;
 
-  await startHealthServer(env.PORT);
-  logger.info(`Health check is listening on port ${env.PORT}`);
+  await startWebServer(env.PORT, botApp, env);
+  logger.info(`HTTP server is listening on port ${env.PORT}${env.WEBAPP_URL ? ` (Mini App: ${env.WEBAPP_URL})` : ''}`);
   await connectDatabase(env.MONGODB_URI);
   await connectTelegram(bot);
 
@@ -157,6 +167,8 @@ async function main() {
 
   // Not essential for serving customers, so failures are only logged.
   const followUps = [publishCommands(bot.telegram, env.ADMIN_TELEGRAM_ID), broadcaster.recover(), notifier.retryNewOrders().finally(() => notifier.startRetrying()), secrets.startCleanup()];
+  // Makes the chat "menu" button open the Mini App for every user. BotFather can set the same URL by hand.
+  if (env.WEBAPP_URL) followUps.push(setMenuButton(bot.telegram, env.WEBAPP_URL));
   if (newPaymentDetails) {
     // A changed card must never go unnoticed.
     followUps.push(notifier.admin(`💳 <b>To‘lov ma’lumotlari server sozlamasi orqali o‘zgartirildi</b>\n\nMijozlar endi shu kartaga to‘laydi:\n<code>${escapeHTML(newPaymentDetails)}</code>\n\nTekshiring. O‘zgartirish: /admin → 💳 To‘lov ma’lumotlari.`));

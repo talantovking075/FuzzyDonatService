@@ -1,0 +1,478 @@
+'use strict';
+
+const tg = window.Telegram?.WebApp;
+const screen = document.getElementById('screen');
+const toastEl = document.getElementById('toast');
+
+const state = {
+  catalog: null, // { games, fields }
+  cart: new Map(), // productId -> { product, quantity }
+  stack: [], // view history: { name, ...params }
+  config: null,
+};
+
+/* ---------- helpers ---------- */
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => `${Number(n).toLocaleString('ru-RU')} so‘m`;
+
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 2600);
+}
+
+function fail(message) {
+  if (tg?.showAlert) tg.showAlert(message);
+  else toast(message);
+}
+
+async function api(path, { method = 'GET', json, raw, rawType } = {}) {
+  const headers = { 'X-Telegram-Init-Data': tg?.initData ?? '' };
+  let body;
+  if (json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(json);
+  } else if (raw !== undefined) {
+    headers['Content-Type'] = rawType;
+    body = raw;
+  }
+  const res = await fetch(`/api${path}`, { method, headers, body });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    /* non-JSON */
+  }
+  if (!res.ok) {
+    const error = new Error(data.error || 'Xatolik yuz berdi.');
+    error.status = res.status;
+    error.changed = data.changed;
+    throw error;
+  }
+  return data;
+}
+
+function loading() {
+  screen.innerHTML = '<div class="spinner"></div>';
+}
+
+/* ---------- cart storage ---------- */
+
+function cartKey() {
+  return `fuzzy_cart_${state.config?.user?.telegramId ?? 'anon'}`;
+}
+function saveCart() {
+  try {
+    const items = [...state.cart.values()].map(({ product, quantity }) => ({ productId: product.id, quantity }));
+    localStorage.setItem(cartKey(), JSON.stringify(items));
+  } catch {
+    /* storage may be unavailable in the webview */
+  }
+}
+function restoreCart() {
+  const byId = new Map();
+  for (const game of state.catalog.games) for (const product of game.products) byId.set(product.id, { ...product, gameName: game.name });
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(cartKey()) || '[]');
+  } catch {
+    saved = [];
+  }
+  state.cart = new Map();
+  for (const { productId, quantity } of saved) {
+    const product = byId.get(productId);
+    if (product && quantity > 0) state.cart.set(productId, { product, quantity: Math.min(quantity, 20) });
+  }
+  state.productIndex = byId;
+}
+const cartCount = () => [...state.cart.values()].reduce((n, e) => n + e.quantity, 0);
+const cartTotal = () => [...state.cart.values()].reduce((n, e) => n + e.product.price * e.quantity, 0);
+
+function setQuantity(productId, quantity) {
+  const entry = state.cart.get(productId) ?? { product: state.productIndex.get(productId), quantity: 0 };
+  if (!entry.product) return;
+  entry.quantity = Math.max(0, Math.min(20, quantity));
+  if (entry.quantity === 0) state.cart.delete(productId);
+  else state.cart.set(productId, entry);
+  saveCart();
+}
+
+/* ---------- navigation ---------- */
+
+function go(view) {
+  state.stack.push(view);
+  render();
+}
+function replace(view) {
+  state.stack[state.stack.length - 1] = view;
+  render();
+}
+function back() {
+  if (state.stack.length > 1) {
+    state.stack.pop();
+    render();
+  }
+}
+function root(view) {
+  state.stack = [view];
+  render();
+}
+
+function render() {
+  const view = state.stack[state.stack.length - 1];
+  if (tg?.BackButton) {
+    if (state.stack.length > 1) tg.BackButton.show();
+    else tg.BackButton.hide();
+  }
+  const views = { catalog: viewCatalog, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder };
+  (views[view.name] || viewCatalog)(view);
+}
+
+/* ---------- views ---------- */
+
+function cartBar() {
+  const count = cartCount();
+  if (count === 0) return '';
+  return `<button class="btn" id="goCart">🧺 Savat (${count}) · ${money(cartTotal())}</button>`;
+}
+
+function viewCatalog() {
+  const games = state.catalog.games;
+  if (games.length === 0) {
+    screen.innerHTML = '<div class="empty"><div class="big">🧺</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>';
+    return;
+  }
+  const groups = games
+    .map(
+      (game) => `
+      <div class="game-group">
+        <div class="game-head">
+          <span class="game-emoji">${esc(game.emoji)}</span>
+          <div><div class="game-name">${esc(game.name)}</div>${game.description ? `<div class="game-desc">${esc(game.description)}</div>` : ''}</div>
+        </div>
+        ${game.products.map(productRow).join('')}
+      </div>`,
+    )
+    .join('');
+  screen.innerHTML = `${groups}<div id="cartBar">${cartBar()}</div>`;
+
+  screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
+  screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
+  const goCart = document.getElementById('goCart');
+  if (goCart) goCart.addEventListener('click', () => go({ name: 'cart' }));
+}
+
+function productRow(product) {
+  const qty = state.cart.get(product.id)?.quantity ?? 0;
+  const controls =
+    qty > 0
+      ? `<div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${qty}</span><button class="add" data-add="${product.id}">+</button></div>`
+      : `<div class="qty"><button class="add" data-add="${product.id}">+</button></div>`;
+  return `
+    <div class="product">
+      <div class="product-info">
+        <div class="product-name">${esc(product.name)}</div>
+        <div class="product-meta">${esc(product.productTypeLabel)} · ${esc(product.amount)}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="product-price">${money(product.price)}</div>
+        ${controls}
+      </div>
+    </div>`;
+}
+
+function changeQty(productId, delta) {
+  const current = state.cart.get(productId)?.quantity ?? 0;
+  setQuantity(productId, current + delta);
+  if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+  // Re-render only the affected rows and the cart bar to keep scroll position.
+  const topView = state.stack[state.stack.length - 1].name;
+  if (topView === 'catalog') viewCatalog();
+  else if (topView === 'cart') viewCart();
+}
+
+function viewCart() {
+  const entries = [...state.cart.values()];
+  if (entries.length === 0) {
+    screen.innerHTML = '<div class="empty"><div class="big">🧺</div>Savat bo‘sh.<br />Mahsulot tanlab, qaytib keling.</div><button class="btn secondary" id="toCatalog">🛍 Katalogga o‘tish</button>';
+    document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
+    return;
+  }
+  const rows = entries
+    .map(
+      ({ product, quantity }) => `
+      <div class="product">
+        <div class="product-info">
+          <div class="product-name">${esc(product.name)}</div>
+          <div class="product-meta">${esc(product.gameName)} · ${esc(product.amount)} · ${money(product.price)}</div>
+        </div>
+        <div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${quantity}</span><button class="add" data-add="${product.id}">+</button></div>
+      </div>`,
+    )
+    .join('');
+  screen.innerHTML = `
+    <div class="section-title">Savat</div>
+    ${rows}
+    <div class="card"><div class="total"><span class="k">Jami</span><span class="v">${money(cartTotal())}</span></div></div>
+    <button class="btn" id="checkout">✅ Buyurtma berish</button>
+    <button class="btn ghost" id="addMore">+ Yana mahsulot qo‘shish</button>`;
+  screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
+  screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
+  document.getElementById('addMore').addEventListener('click', () => root({ name: 'catalog' }));
+  document.getElementById('checkout').addEventListener('click', () => go({ name: 'checkout' }));
+}
+
+function requiredFieldKeys() {
+  const keys = new Set();
+  for (const { product } of state.cart.values()) for (const key of product.requiredFields ?? []) keys.add(key);
+  return [...keys];
+}
+
+function viewCheckout(view) {
+  const keys = requiredFieldKeys();
+  view.answers = view.answers ?? {};
+  const username = tg?.initDataUnsafe?.user?.username;
+  const fields = keys
+    .map((key) => {
+      const meta = state.catalog.fields[key];
+      if (!meta) return '';
+      const value = esc(view.answers[key] ?? '');
+      const chip = meta.offerOwnUsername && username ? `<span class="chip" data-fill="${key}" data-value="@${esc(username)}">@${esc(username)} — o‘zim</span>` : '';
+      return `
+        <div class="field">
+          <label>${esc(meta.label)}</label>
+          <p class="hint">${meta.prompt}</p>
+          <input type="text" data-key="${esc(key)}" value="${value}" placeholder="${esc(meta.example)}" autocomplete="off" />
+          ${chip}
+        </div>`;
+    })
+    .join('');
+
+  screen.innerHTML = `
+    <div class="section-title">Ma’lumotlar</div>
+    <div class="notice info">🔒 Parol yoki maxfiy kodni bu yerga yozmang — ular kerak bo‘lsa bot ichida, shifrlangan holda so‘raladi.</div>
+    ${fields || '<div class="card">Qo‘shimcha ma’lumot talab qilinmaydi.</div>'}
+    <div class="card"><div class="total"><span class="k">To‘lanadi</span><span class="v">${money(cartTotal())}</span></div></div>
+    <button class="btn" id="place">🛒 Buyurtmani tasdiqlash</button>`;
+
+  screen.querySelectorAll('input[data-key]').forEach((input) => input.addEventListener('input', () => (view.answers[input.dataset.key] = input.value)));
+  screen.querySelectorAll('[data-fill]').forEach((chip) =>
+    chip.addEventListener('click', () => {
+      view.answers[chip.dataset.fill] = chip.dataset.value;
+      render();
+    }),
+  );
+  document.getElementById('place').addEventListener('click', () => placeOrder(view));
+}
+
+async function placeOrder(view) {
+  const keys = requiredFieldKeys();
+  for (const key of keys) {
+    if (!String(view.answers[key] ?? '').trim()) return fail(`«${state.catalog.fields[key]?.label ?? key}» to‘ldirilmagan.`);
+  }
+  view.idempotencyKey = view.idempotencyKey ?? (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^a-f\d]/gi, '').slice(0, 32).padEnd(32, '0');
+  const items = [...state.cart.values()].map(({ product, quantity }) => ({ productId: product.id, quantity, price: product.price }));
+  const btn = document.getElementById('place');
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api('/orders', { method: 'POST', json: { items, answers: view.answers, idempotencyKey: view.idempotencyKey } });
+    localStorage.removeItem(cartKey());
+    state.cart.clear();
+    if (data.needsPayment) root({ name: 'payment', order: data.order, paymentDetails: data.paymentDetails });
+    else root({ name: 'order', orderId: data.order.id, order: data.order });
+    toast('✅ Buyurtma qabul qilindi!');
+  } catch (error) {
+    if (btn) btn.disabled = false;
+    if (error.changed) {
+      fail('Narx yoki mahsulot o‘zgardi. Katalog yangilanadi.');
+      await bootstrapCatalog();
+      root({ name: 'cart' });
+      return;
+    }
+    fail(error.message);
+  }
+}
+
+function paymentBlock(order, details) {
+  return `
+    <div class="card">
+      <div class="row"><span class="k">Buyurtma</span><span class="v">${esc(order.orderNumber)}</span></div>
+      <div class="total"><span class="k">To‘lov summasi</span><span class="v">${money(order.total)}</span></div>
+    </div>
+    <div class="section-title">To‘lov ma’lumotlari</div>
+    ${details ? `<div class="pay-details" id="payDetails">${esc(details)}</div><button class="btn ghost" id="copyDetails">📋 Nusxa olish</button>` : '<div class="card">To‘lov ma’lumotlari hozircha yo‘q. Admin bilan bog‘laning.</div>'}
+    <div class="notice warn">1. Aynan <b>${money(order.total)}</b> o‘tkazing.<br />2. Chek rasmini (skrinshot) yoki PDF’ni pastdan yuklang.<br />🔒 Karta PIN, CVV yoki SMS-kodni hech kimga bermang.</div>
+    <input type="file" id="receiptFile" class="file-input" accept="image/jpeg,image/png,image/webp,application/pdf" />
+    <button class="btn" id="uploadReceipt">📤 To‘lov chekini yuklash</button>`;
+}
+
+function viewPayment(view) {
+  const order = view.order;
+  screen.innerHTML = `
+    <div class="section-title">To‘lov</div>
+    <div class="notice info">✅ Buyurtma yaratildi. To‘lovni amalga oshirib, chekni yuklang.</div>
+    ${paymentBlock(order, view.paymentDetails)}
+    <button class="btn secondary" id="later">📦 Keyinroq — Buyurtmalarimga o‘tish</button>`;
+  wirePayment(view, order);
+  document.getElementById('later').addEventListener('click', () => root({ name: 'orders' }));
+}
+
+function wirePayment(view, order) {
+  const copy = document.getElementById('copyDetails');
+  if (copy) copy.addEventListener('click', () => {
+    const text = document.getElementById('payDetails').textContent;
+    navigator.clipboard?.writeText(text).then(() => toast('📋 Nusxa olindi'), () => toast(text));
+  });
+  const file = document.getElementById('receiptFile');
+  const upload = document.getElementById('uploadReceipt');
+  upload.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => uploadReceipt(order.id, file.files[0], upload));
+}
+
+async function uploadReceipt(orderId, fileObj, btn) {
+  if (!fileObj) return;
+  if (fileObj.size === 0 || fileObj.size > 10 * 1024 * 1024) return fail('Fayl hajmi 10 MB dan oshmasligi kerak.');
+  btn.disabled = true;
+  btn.textContent = '⏳ Yuklanmoqda...';
+  try {
+    const buffer = await fileObj.arrayBuffer();
+    const type = /pdf$/i.test(fileObj.type) ? 'application/pdf' : fileObj.type || 'image/jpeg';
+    const data = await api(`/orders/${orderId}/receipt`, { method: 'POST', raw: buffer, rawType: type });
+    root({ name: 'order', orderId: data.order.id, order: data.order });
+    toast('✅ Chek qabul qilindi!');
+  } catch (error) {
+    fail(error.message);
+    btn.disabled = false;
+    btn.textContent = '📤 To‘lov chekini yuklash';
+  }
+}
+
+async function viewOrders() {
+  loading();
+  try {
+    const { orders } = await api('/orders?page=1');
+    if (orders.length === 0) {
+      screen.innerHTML = '<div class="empty"><div class="big">📦</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">🛍 Xaridni boshlash</button>';
+      document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
+      return;
+    }
+    screen.innerHTML =
+      '<div class="section-title">Buyurtmalarim</div>' +
+      orders
+        .map(
+          (o) => `
+          <div class="order-item" data-order="${o.id}">
+            <div><div class="on">${esc(o.orderNumber)} · ${esc(o.title)}</div><div class="ot">${money(o.total)}</div></div>
+            <span class="badge" style="background:${statusColor(o.status)}1f;color:${statusColor(o.status)}">${esc(o.statusLabel)}</span>
+          </div>`,
+        )
+        .join('');
+    screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'order', orderId: el.dataset.order })));
+  } catch (error) {
+    fail(error.message);
+    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
+  }
+}
+
+function statusColor(status) {
+  return { pending: '#f39c12', confirmed: '#3498db', processing: '#9b59b6', completed: '#2ecc71', cancelled: '#e74c3c' }[status] || '#8a90a2';
+}
+
+async function viewOrder(view) {
+  loading();
+  let order;
+  let paymentDetails = null;
+  try {
+    const data = await api(`/orders/${view.orderId}`);
+    order = data.order;
+    paymentDetails = data.paymentDetails;
+  } catch (error) {
+    fail(error.message);
+    return back();
+  }
+  const items = order.items
+    .map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`)
+    .join('');
+  const info = order.customerInfo.map((c) => `<div class="row"><span class="k">${esc(c.label)}</span><span class="v">${esc(c.value)}</span></div>`).join('');
+
+  let actions = '';
+  if (order.pendingLoginStep) {
+    actions += `<div class="notice warn">🔐 Admin yetkazish uchun <b>${esc(order.pendingLoginStep)}</b> so‘rayapti. Buni bot ichida, xavfsiz tarzda kiritasiz.</div><button class="btn" id="openBot">💬 Botni ochib davom etish</button>`;
+  }
+  if (order.isUnpaid) {
+    actions += paymentBlock(order, paymentDetails) + '<button class="btn danger" id="cancelOrder">❌ Buyurtmani bekor qilish</button>';
+  }
+
+  screen.innerHTML = `
+    <div class="section-title">${esc(order.orderNumber)}</div>
+    <div class="card">
+      <div class="row"><span class="k">Holat</span><span class="v"><span class="badge" style="background:${statusColor(order.status)}1f;color:${statusColor(order.status)}">${esc(order.statusLabel)}</span></span></div>
+      <div class="row"><span class="k">To‘lov</span><span class="v">${esc(order.paymentStatusLabel)}</span></div>
+      ${items}
+      ${info}
+      <div class="total"><span class="k">Jami</span><span class="v">${money(order.total)}</span></div>
+    </div>
+    ${actions}
+    <button class="btn ghost" id="refresh">🔄 Holatni yangilash</button>`;
+
+  const openBot = document.getElementById('openBot');
+  if (openBot) openBot.addEventListener('click', () => tg?.close());
+  if (order.isUnpaid) {
+    wirePayment({ order, paymentDetails }, order);
+    document.getElementById('cancelOrder').addEventListener('click', () => cancelOrder(order));
+  }
+  document.getElementById('refresh').addEventListener('click', () => render());
+}
+
+function cancelOrder(order) {
+  const run = async () => {
+    try {
+      const data = await api(`/orders/${order.id}/cancel`, { method: 'POST' });
+      replace({ name: 'order', orderId: data.order.id });
+      toast('Buyurtma bekor qilindi.');
+    } catch (error) {
+      fail(error.message);
+    }
+  };
+  if (tg?.showConfirm) tg.showConfirm('Buyurtma bekor qilinsinmi? To‘lagan bo‘lsangiz, chekni yuboring.', (ok) => ok && run());
+  else run();
+}
+
+/* ---------- boot ---------- */
+
+async function bootstrapCatalog() {
+  state.catalog = await api('/catalog');
+  restoreCart();
+}
+
+async function boot() {
+  if (!tg) {
+    screen.innerHTML = '<div class="empty">Bu sahifa faqat Telegram ichida ishlaydi. Botni oching va «🛍 Do‘kon» tugmasini bosing.</div>';
+    return;
+  }
+  tg.ready();
+  tg.expand();
+  try {
+    tg.setHeaderColor?.('secondary_bg_color');
+  } catch {
+    /* older clients */
+  }
+  tg.BackButton?.onClick(back);
+  document.getElementById('ordersTab').addEventListener('click', () => {
+    if (state.stack[state.stack.length - 1]?.name !== 'orders') go({ name: 'orders' });
+  });
+
+  loading();
+  try {
+    state.config = await api('/config');
+    await bootstrapCatalog();
+    root({ name: 'catalog' });
+  } catch (error) {
+    screen.innerHTML = `<div class="empty"><div class="big">⚠️</div>${esc(error.message)}<br /><br />Botni qaytadan oching.</div>`;
+  }
+}
+
+boot();

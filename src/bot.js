@@ -39,6 +39,8 @@ export function createBot(env) {
   const deps = { env, flows, notifier, broadcaster, secrets };
 
   bot.catch(handleUnexpectedError);
+  // So keyboards can offer the Mini App button without threading env through every handler.
+  bot.use((ctx, next) => ((ctx.webAppUrl = env.WEBAPP_URL || null), next()));
   bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, rejectBanned(adminId), session, showAppErrors);
 
   // Every admin command and button passes this guard before any admin handler can see it.

@@ -62,7 +62,7 @@ function findProblem({ text: body, caption, parse_mode: mode, reply_markup: mark
   for (const button of (markup?.inline_keyboard ?? []).flat()) {
     if (!button.text) return 'button text is empty';
     if (Buffer.byteLength(button.callback_data ?? '') > 64) return 'BUTTON_DATA_INVALID';
-    if (!button.url && !button.callback_data) return 'button has no action';
+    if (!button.url && !button.callback_data && !button.web_app) return 'button has no action';
   }
   return null;
 }
@@ -121,7 +121,8 @@ export async function startFakeTelegram() {
       return;
     }
     if (method === 'getMe') ok({ id: 100000, is_bot: true, first_name: 'FUZZY PAY', username: 'fuzzy_pay_bot' });
-    else if (method === 'sendPhoto') ok({ message_id: (messageId += 1), chat: { id: params.chat_id }, date: 1, photo: [{ file_id: 'uploaded-photo' }] });
+    else if (method === 'sendPhoto') ok({ message_id: (messageId += 1), chat: { id: params.chat_id }, date: 1, photo: [{ file_id: 'uploaded-photo', file_unique_id: 'uploaded-photo-unique' }] });
+    else if (method === 'sendDocument') ok({ message_id: (messageId += 1), chat: { id: params.chat_id }, date: 1, document: { file_id: 'uploaded-doc', file_unique_id: 'uploaded-doc-unique' } });
     else if (/^(sendMessage|editMessageText|copyMessage)$/.test(method)) {
       ok({ message_id: params.message_id && method !== 'copyMessage' ? params.message_id : (messageId += 1), chat: { id: params.chat_id }, date: 1 });
     } else ok(true);
