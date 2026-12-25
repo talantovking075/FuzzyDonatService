@@ -127,7 +127,7 @@ function render() {
     if (state.stack.length > 1) tg.BackButton.show();
     else tg.BackButton.hide();
   }
-  const views = { catalog: viewCatalog, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder };
+  const views = { catalog: viewCatalog, game: viewGame, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder };
   (views[view.name] || viewCatalog)(view);
 }
 
@@ -136,7 +136,12 @@ function render() {
 function cartBar() {
   const count = cartCount();
   if (count === 0) return '';
-  return `<button class="btn" id="goCart">🧺 Savat (${count}) · ${money(cartTotal())}</button>`;
+  return `<div class="cartbar"><button class="btn gold" id="goCart">🧺 Savat (${count}) · ${money(cartTotal())}</button></div>`;
+}
+
+function bindCartBar() {
+  const goCart = document.getElementById('goCart');
+  if (goCart) goCart.addEventListener('click', () => go({ name: 'cart' }));
 }
 
 function viewCatalog() {
@@ -145,24 +150,36 @@ function viewCatalog() {
     screen.innerHTML = '<div class="empty"><div class="big">🧺</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>';
     return;
   }
-  const groups = games
-    .map(
-      (game) => `
-      <div class="game-group">
-        <div class="game-head">
-          <span class="game-emoji">${esc(game.emoji)}</span>
-          <div><div class="game-name">${esc(game.name)}</div>${game.description ? `<div class="game-desc">${esc(game.description)}</div>` : ''}</div>
-        </div>
-        ${game.products.map(productRow).join('')}
-      </div>`,
-    )
-    .join('');
-  screen.innerHTML = `${groups}<div id="cartBar">${cartBar()}</div>`;
+  screen.innerHTML = `<div class="section-title">Populyar o‘yinlar</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
+  screen.querySelectorAll('[data-game]').forEach((el) => el.addEventListener('click', () => go({ name: 'game', gameId: el.dataset.game })));
+  bindCartBar();
+}
 
+function gameCard(game) {
+  const min = Math.min(...game.products.map((p) => p.price));
+  const icon = game.imageUrl ? `<img src="${esc(game.imageUrl)}" alt="" />` : esc(game.emoji);
+  return `
+    <div class="gcard" data-game="${game.id}" data-emoji="${esc(game.emoji)}">
+      <div class="gicon">${icon}</div>
+      <div><div class="gname">${esc(game.name)}</div><div class="gsub">${esc(game.description || 'To‘ldirish xizmati')}</div></div>
+      <div class="gcard-foot">
+        <div class="gprice"><span class="from">dan</span>${money(min)}</div>
+        <div class="garrow">→</div>
+      </div>
+    </div>`;
+}
+
+function viewGame(view) {
+  const game = state.catalog.games.find((g) => g.id === view.gameId);
+  if (!game) return root({ name: 'catalog' });
+  screen.innerHTML = `
+    <div class="section-title">${esc(game.emoji)} ${esc(game.name)}</div>
+    ${game.description ? `<div class="notice info">${esc(game.description)}</div>` : ''}
+    ${game.products.map(productRow).join('')}
+    ${cartBar()}`;
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
-  const goCart = document.getElementById('goCart');
-  if (goCart) goCart.addEventListener('click', () => go({ name: 'cart' }));
+  bindCartBar();
 }
 
 function productRow(product) {
@@ -188,10 +205,10 @@ function changeQty(productId, delta) {
   const current = state.cart.get(productId)?.quantity ?? 0;
   setQuantity(productId, current + delta);
   if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
-  // Re-render only the affected rows and the cart bar to keep scroll position.
-  const topView = state.stack[state.stack.length - 1].name;
-  if (topView === 'catalog') viewCatalog();
-  else if (topView === 'cart') viewCart();
+  // Re-render the current view so the stepper, the totals and the cart bar stay in sync.
+  const top = state.stack[state.stack.length - 1];
+  if (top.name === 'game') viewGame(top);
+  else if (top.name === 'cart') viewCart();
 }
 
 function viewCart() {
