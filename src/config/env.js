@@ -39,12 +39,15 @@ const RULES = {
   },
   NODE_ENV: { fallback: 'development', parse: (raw) => raw },
   // Optional. The public HTTPS address of this server, used to open the Telegram Mini App. Set it to the
-  // Railway domain (e.g. https://your-app.up.railway.app). Without it the Mini App button is not shown.
+  // Railway domain (e.g. your-app.up.railway.app); a missing https:// is added. A value that is still not a
+  // valid https URL only turns the Mini App off — it never stops the bot from starting.
   WEBAPP_URL: {
     fallback: '',
     parse(raw) {
-      if (raw && !/^https:\/\/[^\s/]+(\/\S*)?$/.test(raw)) throw new Error('must be an https:// URL');
-      return raw.replace(/\/+$/, '');
+      let value = raw.trim().replace(/\/+$/, '');
+      if (!value) return '';
+      if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
+      return /^https:\/\/[^\s/]+(\/\S*)?$/.test(value) ? value : '';
     },
   },
   // Optional. Checked in payment/index.js: a typo in it must not keep the whole shop offline.
