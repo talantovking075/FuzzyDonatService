@@ -37,6 +37,10 @@ const PRODUCT_IMG = {
     'Brawl Pass Plus': 'products/brawl-pass-plus.webp',
     'Pro Pass': 'products/brawl-pro-pass.webp',
   },
+  'pubg-mobile': { currency: 'products/pubg-uc.webp' },
+  'standoff-2': { currency: 'products/standoff-gold.png', pass: 'products/standoff-gold-pass.png' },
+  roblox: { currency: 'products/roblox-robux.png' },
+  steam: { currency: 'products/steam-usd.png' },
 };
 function productImg(gameSlug, product) {
   const map = PRODUCT_IMG[gameSlug];
