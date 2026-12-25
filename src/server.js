@@ -40,7 +40,8 @@ function startWebServer(port, { bot, notifier }, env) {
   });
   app.use('/api', createApiRouter({ env, telegram: bot.telegram, notifier }));
   // The Mini App front-end. index.html is served at "/" so WEBAPP_URL can point at the domain root.
-  app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: '1h' }));
+  // No caching: the files are tiny and Telegram's in-app browser must always get the latest version.
+  app.use(express.static(PUBLIC_DIR, { index: 'index.html', etag: true, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
   return new Promise((resolve, reject) => {
     server = app.listen(port, (error) => (error ? reject(error) : resolve()));
   });
