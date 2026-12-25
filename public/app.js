@@ -28,6 +28,22 @@ const LOGOS = {
 };
 const logoOf = (game) => LOGOS[game.slug] || game.imageUrl || null;
 
+// Per-product artwork (by game slug). A product matches by exact name first, then by its type
+// (so every currency pack shares one image). Falls back to null → no thumbnail.
+const PRODUCT_IMG = {
+  'brawl-stars': {
+    currency: 'products/brawl-gems.webp',
+    'Brawl Pass': 'products/brawl-pass.webp',
+    'Brawl Pass Plus': 'products/brawl-pass-plus.webp',
+    'Pro Pass': 'products/brawl-pro-pass.webp',
+  },
+};
+function productImg(gameSlug, product) {
+  const map = PRODUCT_IMG[gameSlug];
+  if (!map) return null;
+  return map[product.name] || map[product.productType] || null;
+}
+
 let toastTimer;
 function toast(msg) {
   toastEl.textContent = msg;
@@ -86,7 +102,7 @@ function saveCart() {
 }
 function restoreCart() {
   const byId = new Map();
-  for (const game of state.catalog.games) for (const product of game.products) byId.set(product.id, { ...product, gameName: game.name });
+  for (const game of state.catalog.games) for (const product of game.products) byId.set(product.id, { ...product, gameName: game.name, gameSlug: game.slug });
   let saved = [];
   try {
     saved = JSON.parse(localStorage.getItem(cartKey()) || '[]');
@@ -223,7 +239,7 @@ function viewGame(view) {
   screen.innerHTML = `
     <div class="page-title">${ptIcon}${esc(game.name)}</div>
     ${tabs}
-    ${active.products.map(productRow).join('')}
+    ${active.products.map((p) => productRow(p, game.slug)).join('')}
     ${cartBar()}`;
   screen.querySelectorAll('[data-tab]').forEach((el) => el.addEventListener('click', () => { view.tab = el.dataset.tab; viewGame(view); }));
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
@@ -261,19 +277,22 @@ async function viewProfile() {
   document.getElementById('toShop').addEventListener('click', () => root({ name: 'catalog' }));
 }
 
-function productRow(product) {
+function productRow(product, gameSlug) {
   const qty = state.cart.get(product.id)?.quantity ?? 0;
   const controls =
     qty > 0
       ? `<div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${qty}</span><button class="add" data-add="${product.id}">+</button></div>`
       : `<div class="qty"><button class="add" data-add="${product.id}">+</button></div>`;
+  const img = productImg(gameSlug, product);
+  const thumb = img ? `<div class="pthumb"><img src="${esc(img)}" alt="" loading="lazy" /></div>` : '';
   return `
     <div class="product">
+      ${thumb}
       <div class="product-info">
         <div class="product-name">${esc(product.name)}</div>
         <div class="product-meta">${esc(product.productTypeLabel)} · ${esc(product.amount)}</div>
       </div>
-      <div style="display:flex;align-items:center;gap:12px">
+      <div class="product-right">
         <div class="product-price">${money(product.price)}</div>
         ${controls}
       </div>
@@ -299,14 +318,19 @@ function viewCart() {
   }
   const rows = entries
     .map(
-      ({ product, quantity }) => `
+      ({ product, quantity }) => {
+        const img = productImg(product.gameSlug, product);
+        const thumb = img ? `<div class="pthumb"><img src="${esc(img)}" alt="" loading="lazy" /></div>` : '';
+        return `
       <div class="product">
+        ${thumb}
         <div class="product-info">
           <div class="product-name">${esc(product.name)}</div>
           <div class="product-meta">${esc(product.gameName)} · ${esc(product.amount)} · ${money(product.price)}</div>
         </div>
         <div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${quantity}</span><button class="add" data-add="${product.id}">+</button></div>
-      </div>`,
+      </div>`;
+      },
     )
     .join('');
   screen.innerHTML = `
