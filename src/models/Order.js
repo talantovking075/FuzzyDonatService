@@ -60,6 +60,17 @@ const loginApprovalSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const experienceCheckSchema = new mongoose.Schema(
+  {
+    requestedAt: { type: Date, required: true },
+    photoFileId: { type: String, required: true },
+    // Numbers 1-6 the customer has picked so far from the screenshot.
+    selected: { type: [Number], default: [] },
+    answeredAt: { type: Date },
+  },
+  { _id: false },
+);
+
 const reviewSchema = new mongoose.Schema(
   {
     rating: { type: Number, required: true, min: 1, max: 5 },
@@ -100,6 +111,8 @@ const orderSchema = new mongoose.Schema(
     secretRequests: { type: [secretRequestSchema], default: [] },
     // The customer was asked to approve the login on their phone (Roblox).
     loginApproval: { type: loginApprovalSchema, default: undefined },
+    // Roblox "Which experiences have you joined?": the admin's screenshot and the customer's picks.
+    experienceCheck: { type: experienceCheckSchema, default: undefined },
     // Messages in the admin's chat that show login data and still have to be deleted.
     secretMessageIds: { type: [Number], default: [] },
     // One per confirmation screen; the unique index makes duplicate submissions impossible.

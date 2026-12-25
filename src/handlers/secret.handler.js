@@ -1,5 +1,5 @@
 import { acceptsSecrets, LOGIN_APPROVAL, SECRET_FIELDS, secretKeysOf } from '../config/secretFields.js';
-import { approvalRows, orderStatusRows, secretInputRows, secretRequestRows } from '../keyboards/user.keyboard.js';
+import { approvalRows, experiencePrompt, experienceRows, orderStatusRows, secretInputRows, secretRequestRows } from '../keyboards/user.keyboard.js';
 import { getCustomerOrder, isUnpaid } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
 import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
@@ -88,6 +88,21 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
       `📨 <b>Adminga xabar berdik.</b>
 
 U boshqa usulni tanlaydi yoki qayta so‘raydi. Shu orada kodni topsangiz, shu yerga yozing.`,
+      orderStatusRows(order),
+    );
+  });
+
+  // --- Roblox "Which experiences have you joined?": pick 3 of 6
+  bot.action(/^w:([a-f\d]{24}):xp:([1-6])$/, async (ctx) => {
+    const order = await secrets.toggleExperience(ctx.user._id, ctx.match[1], Number(ctx.match[2]));
+    await render(ctx, experiencePrompt, experienceRows(order));
+  });
+
+  bot.action(/^w:([a-f\d]{24}):xpok$/, async (ctx) => {
+    const order = await secrets.confirmExperience(ctx.user._id, ctx.match[1]);
+    await render(
+      ctx,
+      `✅ <b>Rahmat!</b> Tanlovingiz (${order.experienceCheck.selected.join(', ')}) adminga yuborildi.\n\n${customerOrderText(order)}`,
       orderStatusRows(order),
     );
   });

@@ -3,12 +3,15 @@ import { adminOrderRows, confirmRows, loginCheckRows, orderListRows, ordersMenuR
 import { canAskApproval, canAskTelegram } from '../config/secretFields.js';
 import { changeOrderStatus, countOrdersByStatus, getOrder, isUnpaid, listOrders, rejectPayment } from '../services/order.service.js';
 import { AppError } from '../utils/AppError.js';
+import { endConversation, getConversation, setConversation } from '../utils/conversation.js';
 import { render } from '../utils/telegram.js';
 import { adminOrderText } from '../utils/views.js';
 
 const STATUS = '(confirmed|processing|completed|cancelled)';
 
-export function registerAdminOrderHandlers(bot, { env, notifier, secrets }) {
+const EXPERIENCES_FLOW = 'admin:experiences';
+
+export function registerAdminOrderHandlers(bot, { env, flows, notifier, secrets }) {
   const showOrder = (ctx, order, notice = '') =>
     render(ctx, notice + adminOrderText(order, order.userId), adminOrderRows(order));
 
@@ -93,6 +96,7 @@ Kirish ekranida ko‘rganingizni tanlang, mijozga aynan shunga mos yo‘riqnoma 
 📧 <b>Email</b>: ekranda «Email Me a Code» bo‘lsa, avval uni bosing.
 🔐 <b>Authenticator</b>: kod 30 soniyada almashadi, shuning uchun kod kelishi bilan darhol kiriting.
 🆘 <b>Zaxira kod</b>: boshqa usul ishlamasa. Bir marta ishlaydi.
+🎮 <b>Experiences</b>: «Which experiences have you joined» chiqsa — 6 ta o‘yin skrinshotini yuborasiz, mijoz 3 tasini tanlaydi.
 
 🗝 <b>Passkey yoki Security Key</b> so‘rasa, uni masofadan yuborib bo‘lmaydi: ekrandagi boshqa usulni tanlang.
 🔑 <b>Parol noto‘g‘ri</b> desa: buyurtmaga qaytib, parol yonidagi «Qayta so‘rash»ni bosing.`,
@@ -106,6 +110,29 @@ Kirish ekranida ko‘rganingizni tanlang, mijozga aynan shunga mos yo‘riqnoma 
     await secrets.requestTelegramLogin(order.id);
     await ctx.answerCbQuery('📩 Mijozdan kod va parol so‘raldi. Kelganda xabar beraman.');
     await showOrder(ctx, await getOrder(order.id));
+  });
+
+  bot.action(/^a:o:xp:([a-f\d]{24})$/, async (ctx) => {
+    const order = await getOrder(ctx.match[1]);
+    if (!canAskApproval(order)) throw new AppError('Bu faqat bajarilayotgan Roblox buyurtmasida ishlaydi.');
+    setConversation(ctx, EXPERIENCES_FLOW, { orderId: order.id });
+    await render(
+      ctx,
+      `🎮 <b>${order.orderNumber}: Experiences tekshiruvi</b>\n\nRoblox ekranidagi <b>6 ta o‘yin</b> ko‘rinib turgan skrinshotni shu yerga <b>rasm</b> qilib yuboring. Men uni mijozga yuboraman, u o‘ynagan 3 tasini belgilaydi.`,
+      [[{ text: '❌ Bekor qilish', callback_data: `a:o:v:${order.id}` }]],
+    );
+  });
+
+  flows.set(EXPERIENCES_FLOW, {
+    anyMessage: true,
+    async handle(ctx) {
+      const { orderId } = getConversation(ctx, EXPERIENCES_FLOW);
+      const fileId = ctx.message.photo?.at(-1)?.file_id;
+      if (!fileId) throw new AppError('Iltimos, 6 ta o‘yin ko‘rinib turgan skrinshotni <b>rasm</b> sifatida yuboring.');
+      await secrets.requestExperiences(orderId, fileId);
+      endConversation(ctx);
+      await showOrder(ctx, await getOrder(orderId), '📨 Rasm mijozga yuborildi. Mijoz 3 ta o‘yinni tanlaganda xabar beraman.\n\n');
+    },
   });
 
   bot.action(/^a:o:g:([a-f\d]{24})$/, async (ctx) => {

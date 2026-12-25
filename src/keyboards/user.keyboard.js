@@ -68,6 +68,19 @@ export const noCodeRows = (order, key) => {
 
 export const secretInputRows = (order, key) => [...noCodeRows(order, key), [btn('⏭ Keyinroq', `o:${order.id}`)]];
 
+export const experiencePrompt = '👇 Rasmдаги o‘yinlardan oxirgi 7 kunda <b>o‘zingiz o‘ynagan 3 tasini</b> tanlang:';
+
+/** Pick-3-of-6 toggles under the screenshot; the confirm button appears only at exactly three. */
+export const experienceRows = (order) => {
+  const selected = order.experienceCheck?.selected ?? [];
+  const cell = (n) => btn(`${selected.includes(n) ? '✅ ' : ''}${n}`, `w:${order.id}:xp:${n}`);
+  return [
+    [1, 2, 3].map(cell),
+    [4, 5, 6].map(cell),
+    ...(selected.length === 3 ? [[{ ...btn('✅ Tasdiqlash', `w:${order.id}:xpok`), style: 'success' }]] : []),
+  ];
+};
+
 export const ratingRows = (order) => [
   [5, 4].map((rating) => btn('⭐'.repeat(rating), `e:${order.id}:${rating}`)),
   [3, 2, 1].map((rating) => btn('⭐'.repeat(rating), `e:${order.id}:${rating}`)),

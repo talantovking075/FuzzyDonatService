@@ -64,6 +64,7 @@ const telegramLoginButton = (order) =>
 export const loginCheckRows = (order) => [
   [btn(order.loginApproval ? '🔁 «Approve»ni qayta so‘rash' : '📲 Telefonda «Approve» kutyapti', `a:o:g:${order.id}`)],
   ...ROBLOX_CODES.map((key) => [btn(SECRET_FIELDS[key].choice, `a:o:q:${order.id}:${key}`)]),
+  [btn('🎮 6 o‘yindan 3 tasi (Experiences)', `a:o:xp:${order.id}`)],
   [btn('🔙 Buyurtmaga qaytish', `a:o:v:${order.id}`)],
 ];
 

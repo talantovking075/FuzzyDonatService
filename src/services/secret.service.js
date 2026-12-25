@@ -160,6 +160,47 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
       return order;
     },
 
+    /** Roblox's "Which experiences have you joined?": send the admin's screenshot, the customer picks 3. */
+    async requestExperiences(orderId, photoFileId) {
+      const order = await getOrder(orderId);
+      if (!canAskApproval(order)) throw new AppError('Bu faqat bajarilayotgan Roblox buyurtmasida ishlaydi.');
+      if (order.userId?.bannedAt) throw new AppError(BANNED);
+      await Order.updateOne({ _id: orderId }, { $set: { experienceCheck: { requestedAt: new Date(), photoFileId, selected: [] } } });
+      const fresh = await getOrder(orderId);
+      if (!(await notifier.experienceRequested(fresh, photoFileId))) {
+        await Order.updateOne({ _id: orderId }, { $unset: { experienceCheck: 1 } });
+        throw new AppError(UNREACHABLE);
+      }
+    },
+
+    async toggleExperience(userId, orderId, n) {
+      const order = await getCustomerOrder(userId, orderId);
+      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError('Bu so‘rov eskirgan.');
+      const selected = order.experienceCheck.selected ?? [];
+      if (!selected.includes(n) && selected.length >= 3) throw new AppError('Faqat 3 ta tanlang. Avval bittasini olib tashlang.');
+      const next = selected.includes(n) ? selected.filter((x) => x !== n) : [...selected, n];
+      const updated = await Order.findOneAndUpdate(
+        { _id: orderId, userId, 'experienceCheck.answeredAt': { $exists: false } },
+        { $set: { 'experienceCheck.selected': next } },
+        { returnDocument: 'after' },
+      );
+      if (!updated) throw new AppError('Bu so‘rov eskirgan.');
+      return updated;
+    },
+
+    async confirmExperience(userId, orderId) {
+      const order = await getCustomerOrder(userId, orderId);
+      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError('Bu so‘rov eskirgan.');
+      const updated = await Order.findOneAndUpdate(
+        { _id: orderId, userId, 'experienceCheck.answeredAt': { $exists: false }, 'experienceCheck.selected': { $size: 3 } },
+        { $set: { 'experienceCheck.answeredAt': new Date() } },
+        { returnDocument: 'after' },
+      );
+      if (!updated) throw new AppError('Avval aynan 3 ta o‘yinni tanlang.');
+      await notifier.experienceAnswered(updated);
+      return updated;
+    },
+
     /** Tells the customer that the admin is logging in now and that Roblox will ask them to approve it. */
     async requestApproval(orderId) {
       const order = await getOrder(orderId);

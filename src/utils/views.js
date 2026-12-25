@@ -116,6 +116,7 @@ export function adminOrderText(order, user) {
     : '';
   if (canAskApproval(order)) hint += order.loginApproval ? `\n📲 Approve: ${approvalState(order)}` : '\n🛡 Kirishda Roblox tasdiqlash so‘rasa, pastdagi tugmani bosing';
   if (canAskTelegram(order) && secretKeysOf(order).filter((key) => isListed(order, key)).length === 0) hint += '\n🔓 Akkauntga kirib, pastdagi tugma bilan kod va 2-bosqich parolni so‘rang';
+  if (order.experienceCheck) hint += `\n🎮 Experiences: ${order.experienceCheck.answeredAt ? `✅ ${order.experienceCheck.selected.join(', ')}` : '⏳ mijoz tanlamoqda'}`;
   if (order.status === ORDER_STATUS.PENDING && order.paymentStatus === PAYMENT_STATUS.REVIEW) {
     hint += '\n\n❗️ Avval bank ilovangizda pul tushganini tekshiring: chek rasmi soxta bo‘lishi mumkin.';
   } else if (order.status === ORDER_STATUS.CANCELLED && isMoneyInvolved(order)) {

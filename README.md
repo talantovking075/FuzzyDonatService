@@ -129,6 +129,8 @@ the payment) and a Supercell ID code
   screen shows: approval on the phone, a code by email, an authenticator code or a saved backup code. The customer gets matching
   instructions and can answer that there is no such code. A passkey or security key cannot be passed on, another way has to be
   chosen on the login screen. See [Roblox's help](https://en.help.roblox.com/hc/articles/212459863);
+- for Roblox's "Which experiences have you joined in the last 7 days?" the admin opens 🎮 *Experiences*, sends a screenshot
+  of the six games, and the customer taps the three they have played; the chosen numbers come back to the admin;
 - for "Are you trying to log in to a new device?" (approval on the phone)
   the customer gets a picture of that screen and answers with a button within 15 minutes; the admin is told the answer. It
   is the customer's word, the bot cannot see what Roblox recorded;

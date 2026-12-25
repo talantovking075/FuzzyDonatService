@@ -1,7 +1,7 @@
 import { ORDER_STATUS, RECEIPT_MAX_AGE_MS } from '../config/constants.js';
 import { LOGIN_APPROVAL, SECRET_FIELDS } from '../config/secretFields.js';
 import { adminOrderRows, adminReviewRows, approvalAnsweredRows, secretMissingRows, secretReceivedRows, waitingReceiptRows } from '../keyboards/admin.keyboard.js';
-import { approvalRows, noCodeRows, orderStatusRows, ratingRows, secretRequestRows } from '../keyboards/user.keyboard.js';
+import { approvalRows, experiencePrompt, experienceRows, noCodeRows, orderStatusRows, ratingRows, secretRequestRows } from '../keyboards/user.keyboard.js';
 import { createPhoto } from '../utils/photo.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
@@ -113,6 +113,28 @@ Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
       ]),
 
     reviewReceived: (order) => send(adminId, `${order.review.rating <= 3 ? '⚠️ ' : ''}${adminReviewText(order)}`, adminReviewRows(order)),
+
+    /** Resolves to false if the customer could not be reached. Sends the screenshot, then the pick-3 buttons. */
+    async experienceRequested(order, photoFileId) {
+      const { telegramId } = order.userId;
+      try {
+        await telegram.sendPhoto(telegramId, photoFileId, {
+          caption: `🎮 <b>Buyurtma ${order.orderNumber}: qaysi o‘yinlarni o‘ynagansiz?</b>\n\nRoblox xavfsizlik uchun so‘rayapti. Rasmда 6 ta o‘yin bor (1–6).`,
+          parse_mode: 'HTML',
+        });
+      } catch (error) {
+        if (isBlockedByUser(error)) await markBlocked(telegramId).catch(() => {});
+        return false;
+      }
+      return send(telegramId, experiencePrompt, experienceRows(order));
+    },
+
+    experienceAnswered: (order) =>
+      send(
+        adminId,
+        `🎮 <b>${order.orderNumber}</b>: mijoz o‘ynagan deб <b>${order.experienceCheck.selected.join(', ')}</b> -raqamli o‘yinlarni tanladi. Roblox ekranida shularni belgilang.`,
+        [[{ text: '🛒 Buyurtmani ochish', callback_data: `a:o:v:${order.id}` }]],
+      ),
 
     /** Resolves to false if the customer could not be reached. */
     async approvalRequested(order) {

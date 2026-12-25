@@ -47,6 +47,40 @@ if (!skip) {
   const askApproval = (item) => admin.pressData(`a:o:g:${item._id}`);
   const keys = async (item) => (await reload(item)).secrets.map(({ key }) => key);
 
+  test('Roblox experiences: the admin sends the 6-game photo, the customer picks 3, the admin is told', async () => {
+    const { buyer, order: item } = await roblox();
+    await admin.pressData(`a:o:h:${item._id}`);
+    await admin.press('Experiences');
+    assert.match(admin.last().text, /skrinshotni/);
+    await admin.say('shu'); // a non-photo answer is refused, the flow stays open
+    assert.match(admin.last().text, /rasm/);
+    await admin.sendPhoto('six-games');
+    assert.match(admin.last().text, /mijozga yuborildi/);
+    assert.equal(buyer.messages().at(-2).method, 'sendPhoto', 'the screenshot reached the customer');
+    assert.match(buyer.last().text, /o‘ynagan 3 tasini/);
+    assert.ok(buyer.buttons().some((b) => /^1$/.test(b.text)) && buyer.buttons().some((b) => /^6$/.test(b.text)), 'six numbered buttons');
+
+    await buyer.pressData(`w:${item._id}:xp:2`);
+    await buyer.pressData(`w:${item._id}:xp:4`);
+    const hasConfirm = () => buyer.buttons().some((b) => /Tasdiqlash/.test(b.text));
+    assert.ok(!hasConfirm(), 'confirm appears only at three');
+    await buyer.pressData(`w:${item._id}:xp:6`);
+    assert.ok(hasConfirm());
+    await buyer.pressData(`w:${item._id}:xp:1`);
+    assert.match(buyer.alert(), /3 ta/, 'a fourth pick is refused');
+    await buyer.pressData(`w:${item._id}:xp:4`); // deselect 4 -> 2, 6
+    assert.ok(!hasConfirm(), 'back to two');
+    await buyer.pressData(`w:${item._id}:xp:5`); // 2, 6, 5
+    await buyer.press('Tasdiqlash');
+    assert.match(buyer.last().text, /Rahmat/);
+    const done = await reload(item);
+    assert.deepEqual([...done.experienceCheck.selected].sort(), [2, 5, 6]);
+    assert.ok(done.experienceCheck.answeredAt);
+    assert.match(admin.last().text, /2, 6, 5/);
+    await admin.pressData(`a:o:v:${item._id}`);
+    assert.match(admin.last().text, /Experiences: ✅ 2, 6, 5/);
+  });
+
   test('a code typed without pressing the button is accepted and leaves the chat', async () => {
     const { buyer, order: item } = await brawl();
     await ask(item, 'supercell_code');
