@@ -41,6 +41,8 @@ const PRODUCT_IMG = {
   'standoff-2': { currency: 'products/standoff-gold.png', pass: 'products/standoff-gold-pass.png' },
   roblox: { currency: 'products/roblox-robux.png' },
   steam: { currency: 'products/steam-usd.png' },
+  'telegram-stars': { currency: 'products/tg-stars.png' },
+  'telegram-premium': { subscription: 'products/tg-premium.png' },
 };
 function productImg(gameSlug, product) {
   const map = PRODUCT_IMG[gameSlug];
