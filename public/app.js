@@ -121,13 +121,18 @@ function root(view) {
   render();
 }
 
+const ROOT_TAB = { catalog: 'shop', game: 'shop', cart: 'shop', checkout: 'shop', payment: 'shop', orders: 'orders', order: 'orders', profile: 'profile' };
+
+function updateTabbar(name) {
+  const active = ROOT_TAB[name] || 'shop';
+  document.querySelectorAll('.tab-item').forEach((el) => el.classList.toggle('active', el.dataset.tab === active));
+}
+
 function render() {
   const view = state.stack[state.stack.length - 1];
-  if (tg?.BackButton) {
-    if (state.stack.length > 1) tg.BackButton.show();
-    else tg.BackButton.hide();
-  }
-  const views = { catalog: viewCatalog, game: viewGame, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder };
+  if (tg?.BackButton) state.stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
+  updateTabbar(view.name);
+  const views = { catalog: viewCatalog, game: viewGame, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder, profile: viewProfile };
   (views[view.name] || viewCatalog)(view);
 }
 
@@ -169,17 +174,76 @@ function gameCard(game) {
     </div>`;
 }
 
+/** Splits a game's products into sections by type (Gems, Pass, Robux, Obuna…), keeping catalog order. */
+function sectionsOf(game) {
+  const order = [];
+  const byType = new Map();
+  for (const p of game.products) {
+    if (!byType.has(p.productType)) {
+      byType.set(p.productType, []);
+      order.push(p.productType);
+    }
+    byType.get(p.productType).push(p);
+  }
+  return order.map((type) => ({ type, label: sectionLabel(type, byType.get(type)), products: byType.get(type) }));
+}
+
+function sectionLabel(type, products) {
+  if (type === 'currency') {
+    const unit = (products[0]?.name || '').replace(/^[\d.,/\s]+/, '').trim();
+    return unit || products[0]?.productTypeLabel || 'Paketlar';
+  }
+  return (products[0]?.productTypeLabel || type).replace(/^[^\p{L}\d]+/u, '').trim() || products[0]?.productTypeLabel;
+}
+
 function viewGame(view) {
   const game = state.catalog.games.find((g) => g.id === view.gameId);
   if (!game) return root({ name: 'catalog' });
+  const sections = sectionsOf(game);
+  const active = sections.find((s) => s.type === view.tab) ?? sections[0];
+  const tabs =
+    sections.length > 1
+      ? `<div class="tabs">${sections.map((s) => `<button class="tab ${s === active ? 'active' : ''}" data-tab="${s.type}">${esc(s.label)}</button>`).join('')}</div>`
+      : '';
   screen.innerHTML = `
-    <div class="section-title">${esc(game.emoji)} ${esc(game.name)}</div>
-    ${game.description ? `<div class="notice info">${esc(game.description)}</div>` : ''}
-    ${game.products.map(productRow).join('')}
+    <div class="page-title"><span class="pt-emoji">${esc(game.emoji)}</span>${esc(game.name)}</div>
+    ${tabs}
+    ${active.products.map(productRow).join('')}
     ${cartBar()}`;
+  screen.querySelectorAll('[data-tab]').forEach((el) => el.addEventListener('click', () => { view.tab = el.dataset.tab; viewGame(view); }));
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
   bindCartBar();
+}
+
+async function viewProfile() {
+  loading();
+  let data;
+  try {
+    data = await api('/profile');
+  } catch (error) {
+    fail(error.message);
+    screen.innerHTML = '<div class="empty">Profilni yuklab bo‘lmadi.</div>';
+    return;
+  }
+  const u = data.user;
+  const name = esc(u.firstName || 'Mijoz');
+  const initial = esc((u.firstName || 'F').trim().charAt(0).toUpperCase());
+  screen.innerHTML = `
+    <div class="profile-head">
+      <div class="avatar">${initial}</div>
+      <div><div class="profile-name">${name}</div><div class="profile-id">${u.username ? '@' + esc(u.username) + ' · ' : ''}ID ${esc(u.telegramId)}</div></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n">${data.summary.total}</div><div class="l">Jami</div></div>
+      <div class="stat"><div class="n">${data.summary.open}</div><div class="l">Jarayonda</div></div>
+      <div class="stat"><div class="n">${data.summary.completed}</div><div class="l">Bajarilgan</div></div>
+    </div>
+    <button class="btn secondary" id="toOrders">📦 Buyurtmalarim</button>
+    <button class="btn secondary" id="toShop">🛍 Xaridni boshlash</button>
+    <div class="notice info" style="margin-top:14px">🔒 Parol va kodlarni faqat bot ichida, so‘ralgan paytda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, bermang.</div>`;
+  document.getElementById('toOrders').addEventListener('click', () => root({ name: 'orders' }));
+  document.getElementById('toShop').addEventListener('click', () => root({ name: 'catalog' }));
 }
 
 function productRow(product) {
@@ -478,9 +542,12 @@ async function boot() {
     /* older clients */
   }
   tg.BackButton?.onClick(back);
-  document.getElementById('ordersTab').addEventListener('click', () => {
-    if (state.stack[state.stack.length - 1]?.name !== 'orders') go({ name: 'orders' });
-  });
+  document.querySelectorAll('.tab-item').forEach((el) =>
+    el.addEventListener('click', () => {
+      const dest = { shop: 'catalog', orders: 'orders', profile: 'profile' }[el.dataset.tab];
+      if (state.stack.length !== 1 || state.stack[0].name !== dest) root({ name: dest });
+    }),
+  );
 
   loading();
   try {

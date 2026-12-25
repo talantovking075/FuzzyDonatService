@@ -5,6 +5,7 @@ import {
   cancelUnpaidOrder,
   createOrder,
   getCustomerOrder,
+  getCustomerSummary,
   isUnpaid,
   listCustomerOrders,
   submitPaymentProof,
@@ -97,6 +98,14 @@ export function createApiRouter({ env, telegram, notifier }) {
         admin: env.ADMIN_TELEGRAM_ID,
         user: { telegramId: req.user.telegramId, firstName: req.user.firstName, username: req.user.username },
       });
+    }),
+  );
+
+  router.get(
+    '/profile',
+    route(async (req, res) => {
+      const summary = await getCustomerSummary(req.user._id);
+      res.json({ user: { telegramId: req.user.telegramId, firstName: req.user.firstName, username: req.user.username, createdAt: req.user.createdAt }, summary });
     }),
   );
 
