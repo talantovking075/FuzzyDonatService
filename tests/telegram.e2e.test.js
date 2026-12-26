@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ADMIN_ID, createPerson, freshDatabase, skip, startFakeTelegram, startServer } from './helpers.js';
 
-// Telegram Stars/Premium delivered by logging in to the customer's own Telegram account.
+// Telegram Stars/Premium deliver by username by default. The account-login method (phone + code + cloud
+// password) stays available for the admin to choose, and is exercised here by forcing a product onto it.
 if (!skip) {
   let telegram, database, server, db, admin;
   let nextId = 20;
@@ -30,6 +31,8 @@ if (!skip) {
   async function inWork(seedKey, phone = '+998 90 123 45 67') {
     const buyer = createPerson(telegram, { id: (nextId += 1) });
     const item = await product(seedKey);
+    // Force the account-login method so these tests cover that still-available flow, whatever the seeded default.
+    await db.collection('products').updateOne({ _id: item._id }, { $set: { requiredFields: ['telegram_phone'] } });
     await buyer.startOrder(item._id);
     await buyer.say(phone);
     await buyer.press('Tasdiqlash');
@@ -39,9 +42,9 @@ if (!skip) {
     return { buyer, order };
   }
 
-  test('the migration puts all Telegram products on the login method; the phone is normalized', async () => {
-    assert.deepEqual((await product('telegram-premium:1-month')).requiredFields, ['telegram_phone']);
-    assert.deepEqual((await product('telegram-stars:50-stars')).requiredFields, ['telegram_phone']);
+  test('Telegram products deliver by username by default; the login method still normalizes the phone', async () => {
+    assert.deepEqual((await product('telegram-premium:1-month')).requiredFields, ['telegram_username']);
+    assert.deepEqual((await product('telegram-stars:50-stars')).requiredFields, ['telegram_username']);
     const { order } = await inWork('telegram-stars:50-stars');
     assert.equal(order.customerInfo[0].value, '+998901234567');
     // The admin sees one combined button and a hint, not a request button per secret.

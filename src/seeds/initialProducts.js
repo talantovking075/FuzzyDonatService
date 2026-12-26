@@ -130,6 +130,13 @@ const MIGRATIONS = {
     const value = rules.value.replace(NO_REFUNDS, `${NO_REFUNDS} ${UNDELIVERED_EXCEPTION}`);
     await Setting.updateOne({ key: RULES_KEY }, { $set: { value } });
   },
+  async 'migration:telegram-username-again'() {
+    // The owner reversed the earlier decision: Stars and Premium are delivered to a username again, not by
+    // logging in. Switches back only the products still on the phone field set by migration:telegram-login.
+    const [from, to] = [['telegram_phone'], ['telegram_username']];
+    await Product.updateMany({ seedKey: /^telegram-(premium|stars):/, requiredFields: from }, { $set: { requiredFields: to } });
+    await Game.updateMany({ slug: { $in: ['telegram-premium', 'telegram-stars'] }, defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
+  },
 };
 
 /** Adds only what is missing, so it never overwrites changes made by the admin and is safe to repeat. */
