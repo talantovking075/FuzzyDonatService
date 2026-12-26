@@ -272,6 +272,7 @@ body {
 }
 .loader-core { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gold-soft); animation: corepulse 1.3s ease-in-out infinite; }
 .loader-core .ic { width: 34px; height: 34px; filter: drop-shadow(0 0 6px rgba(242, 180, 0, 0.6)); }
+.loader-core img { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 14px rgba(242, 180, 0, 0.45); }
 .loader-bars { display: flex; align-items: flex-end; gap: 5px; height: 24px; }
 .loader-bars span { width: 5px; height: 100%; border-radius: 3px; background: linear-gradient(to top, var(--red), var(--gold)); transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
 .loader-bars span:nth-child(2) { animation-delay: 0.12s; }

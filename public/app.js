@@ -142,7 +142,7 @@ function gameLoader(text = 'Yuklanmoqda') {
     <div class="loader">
       <div class="loader-badge">
         <div class="loader-ring"></div>
-        <div class="loader-core">${icon('gamepad')}</div>
+        <div class="loader-core"><img src="brand.jpg?v=1" alt="FUZZY" /></div>
       </div>
       <div class="loader-bars"><span></span><span></span><span></span><span></span><span></span></div>
       <div class="loader-text">${esc(text)}<span class="loader-dots"><i></i><i></i><i></i></span></div>
