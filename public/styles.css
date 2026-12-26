@@ -282,5 +282,18 @@ body {
 .tab-item.active { color: var(--gold); }
 .tab-item.active .ti { opacity: 1; transform: translateY(-2px) scale(1.08); filter: drop-shadow(0 2px 6px rgba(242, 180, 0, 0.5)); }
 
+/* ---------- login steps ---------- */
+.secret-card .btn { margin-top: 10px; }
+.xp-photo { border-radius: 14px; overflow: hidden; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.04); min-height: 150px; display: grid; place-items: center; margin-bottom: 12px; }
+.xp-photo img { width: 100%; display: block; }
+.xp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.xp-cell {
+  padding: 16px 0; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--surface); color: var(--text);
+  font-weight: 800; font-size: 16px; cursor: pointer; transition: transform 0.1s ease, border-color 0.16s ease, color 0.16s ease;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.xp-cell:active { transform: scale(0.95); }
+.xp-cell.on { border-color: var(--gold); color: var(--gold); box-shadow: inset 0 0 0 2px rgba(242, 180, 0, 0.3); }
+
 .toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(43, 37, 51, 0.92); color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14px; box-shadow: var(--shadow); z-index: 50; max-width: 90%; text-align: center; border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .file-input { display: none; }

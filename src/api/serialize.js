@@ -35,17 +35,43 @@ export const serializeGame = (game, products) => ({
   products: products.map(serializeProduct),
 });
 
+/** What the Mini App needs to render one login-data input. No parse rules or stored values leave the server. */
+const secretMeta = (key) => {
+  const field = SECRET_FIELDS[key];
+  return {
+    key,
+    label: field.label,
+    prompt: field.prompt,
+    optional: Boolean(field.optional),
+    missingLabel: field.missingLabel ?? null,
+    recognizable: Boolean(field.recognizable),
+  };
+};
+
 /**
- * A login step the customer still has to do in the bot chat (password, a code, phone approval or the Roblox
- * "which experiences" screen). These stay in the bot on purpose: they are encrypted, short-lived and sensitive.
+ * The login step the customer still has to do: a password (asked automatically), a code or cloud password the
+ * admin requested, a phone approval, or the Roblox "which experiences" pick-3. The Mini App renders these itself
+ * now; the values are still validated, encrypted, short-lived and erased exactly like the bot's own flow.
  */
-function pendingLoginStep(order) {
-  if (missingSecret(order)) return SECRET_FIELDS[missingSecret(order)].label;
+function loginStep(order) {
+  const auto = missingSecret(order);
+  if (auto) return { type: 'secret', automatic: true, secrets: [secretMeta(auto)] };
   const requested = requestedSecrets(order);
-  if (requested.length > 0) return SECRET_FIELDS[requested[0]].label;
-  if (isApprovalOpen(order)) return 'Roblox kirishini tasdiqlash';
-  if (order.experienceCheck && !order.experienceCheck.answeredAt) return 'Roblox: 6 o‘yindan 3 tasini tanlash';
+  if (requested.length > 0) return { type: 'secret', automatic: false, secrets: requested.map(secretMeta) };
+  if (isApprovalOpen(order)) return { type: 'approval' };
+  if (order.experienceCheck && !order.experienceCheck.answeredAt) {
+    return { type: 'experience', selected: order.experienceCheck.selected ?? [], hasPhoto: Boolean(order.experienceCheck.photoFileId) };
+  }
   return null;
+}
+
+/** A short label for the step, kept for order lists and notices. */
+function pendingLoginStep(order) {
+  const step = loginStep(order);
+  if (!step) return null;
+  if (step.type === 'secret') return SECRET_FIELDS[step.secrets[0].key].label;
+  if (step.type === 'approval') return 'Roblox kirishini tasdiqlash';
+  return 'Roblox: 6 o‘yindan 3 tasini tanlash';
 }
 
 export const serializeOrder = (order) => ({
@@ -69,5 +95,6 @@ export const serializeOrder = (order) => ({
   isUnpaid: isUnpaid(order),
   hasReceipt: Boolean(order.paymentProof),
   pendingLoginStep: pendingLoginStep(order),
+  loginStep: loginStep(order),
   createdAt: order.createdAt,
 });

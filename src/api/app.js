@@ -1,6 +1,7 @@
 import express from 'express';
 import { isDatabaseReady } from '../config/database.js';
 import { PAYMENT_STATUS } from '../config/constants.js';
+import { LOGIN_APPROVAL } from '../config/secretFields.js';
 import {
   cancelUnpaidOrder,
   createOrder,
@@ -57,7 +58,7 @@ function createLimiter() {
  * recomputes the signature here and is never sent to the browser. All amounts and answers are re-checked
  * against the database, exactly like the bot's own order flow.
  */
-export function createApiRouter({ env, telegram, notifier }) {
+export function createApiRouter({ env, telegram, notifier, secrets }) {
   const router = express.Router();
   const rateLimit = createLimiter();
   const route = (handler) => (req, res, next) => {
@@ -88,6 +89,10 @@ export function createApiRouter({ env, telegram, notifier }) {
 
   const write = (req) => {
     if (!rateLimit(`w:${req.tgUser.id}`, 20, 60_000)) throw new AppError('Juda tez-tez buyurtma qilyapsiz. Biroz kuting.');
+  };
+  // Lighter limit for the interactive login steps (toggling experiences, tapping approve, sending a code).
+  const interact = (req) => {
+    if (!rateLimit(`a:${req.tgUser.id}`, 60, 60_000)) throw new AppError('Juda ko‘p urinish. Biroz kuting.');
   };
 
   router.get(
@@ -227,6 +232,92 @@ export function createApiRouter({ env, telegram, notifier }) {
       write(req);
       const order = await cancelUnpaidOrder(req.user._id, req.params.id);
       res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  // --- Login data (passwords, codes, cloud password). Validated, encrypted and short-lived like the bot's flow.
+  router.post(
+    '/orders/:id/secret',
+    express.json({ limit: '4kb' }),
+    route(async (req, res) => {
+      write(req);
+      const { key, value } = req.body ?? {};
+      if (typeof key !== 'string' || typeof value !== 'string') throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      // secrets.save re-checks that this order still needs this key and validates the value (throws on a bad one).
+      const order = await secrets.save(req.user._id, req.params.id, key, value);
+      if (!isUnpaid(order)) await notifier.secretReceived(order, key);
+      res.json({ order: serializeOrder(order), paymentDetails: isUnpaid(order) ? await getPaymentDetails() : null });
+    }),
+  );
+
+  // The customer has no such code / cloud password; the admin is told, as in the bot.
+  router.post(
+    '/orders/:id/secret-missing',
+    express.json({ limit: '2kb' }),
+    route(async (req, res) => {
+      interact(req);
+      const { key } = req.body ?? {};
+      if (typeof key !== 'string') throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      const order = await secrets.reportMissing(req.user._id, req.params.id, key);
+      res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  // Roblox phone approval: "I pressed Approve" / "no such window appeared".
+  router.post(
+    '/orders/:id/approval',
+    express.json({ limit: '2kb' }),
+    route(async (req, res) => {
+      interact(req);
+      const { answer } = req.body ?? {};
+      if (!Object.values(LOGIN_APPROVAL).includes(answer)) throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      const order = await secrets.answerApproval(req.user._id, req.params.id, answer);
+      res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  // Roblox "which experiences have you played": toggle one of the six, then confirm exactly three.
+  router.post(
+    '/orders/:id/experience/toggle',
+    express.json({ limit: '2kb' }),
+    route(async (req, res) => {
+      interact(req);
+      const n = Number(req.body?.n);
+      if (!Number.isInteger(n) || n < 1 || n > 6) throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      const order = await secrets.toggleExperience(req.user._id, req.params.id, n);
+      res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  router.post(
+    '/orders/:id/experience/confirm',
+    route(async (req, res) => {
+      interact(req);
+      const order = await secrets.confirmExperience(req.user._id, req.params.id);
+      res.json({ order: serializeOrder(order) });
+    }),
+  );
+
+  // The admin's screenshot for the experience question, streamed through the server so the bot token stays private.
+  router.get(
+    '/orders/:id/experience-photo',
+    route(async (req, res) => {
+      const order = await getCustomerOrder(req.user._id, req.params.id);
+      const fileId = order.experienceCheck && !order.experienceCheck.answeredAt ? order.experienceCheck.photoFileId : null;
+      if (!fileId) throw new AppError('Rasm topilmadi.');
+      let link;
+      try {
+        link = await telegram.getFileLink(fileId);
+      } catch (error) {
+        logger.warn('Experience photo link could not be fetched', { order: order.orderNumber, reason: error.message });
+        throw new AppError('Rasmni yuklab bo‘lmadi.');
+      }
+      const upstream = await fetch(String(link));
+      if (!upstream.ok) throw new AppError('Rasmni yuklab bo‘lmadi.');
+      res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'image/jpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      res.end(buffer);
     }),
   );
 

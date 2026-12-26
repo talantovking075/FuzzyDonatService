@@ -89,6 +89,13 @@ async function api(path, { method = 'GET', json, raw, rawType } = {}) {
   return data;
 }
 
+// Fetches a binary response (the experience screenshot) with the signed header an <img> tag cannot send itself.
+async function apiBlob(path) {
+  const res = await fetch(`/api${path}`, { headers: { 'X-Telegram-Init-Data': tg?.initData ?? '' } });
+  if (!res.ok) throw new Error('Rasmni yuklab bo‘lmadi.');
+  return res.blob();
+}
+
 function loading() {
   screen.innerHTML = '<div class="spinner"></div>';
 }
@@ -407,8 +414,8 @@ async function placeOrder(view) {
     const data = await api('/orders', { method: 'POST', json: { items, answers: view.answers, idempotencyKey: view.idempotencyKey } });
     localStorage.removeItem(cartKey());
     state.cart.clear();
-    if (data.needsPayment) root({ name: 'payment', order: data.order, paymentDetails: data.paymentDetails });
-    else root({ name: 'order', orderId: data.order.id, order: data.order });
+    // The order screen shows the next step itself: a login password, the payment, or the finished order.
+    root({ name: 'order', orderId: data.order.id });
     toast('✅ Buyurtma qabul qilindi!');
   } catch (error) {
     if (btn) btn.disabled = false;
@@ -524,11 +531,12 @@ async function viewOrder(view) {
     .join('');
   const info = order.customerInfo.map((c) => `<div class="row"><span class="k">${esc(c.label)}</span><span class="v">${esc(c.value)}</span></div>`).join('');
 
+  const step = order.loginStep;
+  // An automatically-asked password (Roblox) comes before the payment, exactly like the bot.
+  const holdPayment = Boolean(step && step.type === 'secret' && step.automatic);
   let actions = '';
-  if (order.pendingLoginStep) {
-    actions += `<div class="notice warn">🔐 Admin yetkazish uchun <b>${esc(order.pendingLoginStep)}</b> so‘rayapti. Buni bot ichida, xavfsiz tarzda kiritasiz.</div><button class="btn" id="openBot">💬 Botni ochib davom etish</button>`;
-  }
-  if (order.isUnpaid) {
+  if (step) actions += loginStepBlock(step);
+  if (order.isUnpaid && !holdPayment) {
     actions += paymentBlock(order, paymentDetails) + '<button class="btn danger" id="cancelOrder">❌ Buyurtmani bekor qilish</button>';
   }
 
@@ -544,13 +552,153 @@ async function viewOrder(view) {
     ${actions}
     <button class="btn ghost" id="refresh">🔄 Holatni yangilash</button>`;
 
-  const openBot = document.getElementById('openBot');
-  if (openBot) openBot.addEventListener('click', () => tg?.close());
-  if (order.isUnpaid) {
+  if (step) wireLoginStep(order, step);
+  if (order.isUnpaid && !holdPayment) {
     wirePayment({ order, paymentDetails }, order);
     document.getElementById('cancelOrder').addEventListener('click', () => cancelOrder(order));
   }
   document.getElementById('refresh').addEventListener('click', () => render());
+}
+
+/* ---------- login steps (password, codes, approval, Roblox experiences) ---------- */
+
+const EXPERIENCE_PROMPT = 'Rasmdagi o‘yinlardan oxirgi 7 kunda <b>o‘zingiz o‘ynagan 3 tasini</b> tanlang.';
+
+/** Renders the current login step. Prompts come from the server (our own trusted text), so they keep their formatting. */
+function loginStepBlock(step) {
+  if (step.type === 'secret') {
+    const intro = `<div class="notice warn">🔐 Yetkazish uchun oxirgi qadam. Ma’lumot shifrlab saqlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chiriladi.</div>`;
+    const blocks = step.secrets
+      .map((s) => {
+        const isPass = /password/.test(s.key);
+        const input = `<input class="secret-input" data-secret="${esc(s.key)}" type="${isPass ? 'password' : 'text'}" ${isPass ? '' : 'inputmode="numeric"'} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${isPass ? '••••••' : '123456'}" />`;
+        const missing =
+          s.recognizable || s.optional
+            ? `<button class="btn secondary" data-secret-missing="${esc(s.key)}">${esc(s.missingLabel || '❓ Kod kelmadi / menda yo‘q')}</button>`
+            : '';
+        return `
+          <div class="card secret-card">
+            <div class="field">
+              <label>${esc(s.label)}</label>
+              <p class="hint">${s.prompt}</p>
+              ${input}
+            </div>
+            <button class="btn gold" data-secret-save="${esc(s.key)}">✅ Yuborish</button>
+            ${missing}
+          </div>`;
+      })
+      .join('');
+    return intro + blocks;
+  }
+  if (step.type === 'approval') {
+    return `
+      <div class="notice warn">🔐 Admin hozir Roblox akkauntingizga kiryapti. Telefoningizda <b>«Are you trying to log in?»</b> oynasi chiqsa, <b>Approve</b> bosing va bu yerda tasdiqlang.</div>
+      <button class="btn gold" id="approveYes">✅ «Approve»ni bosdim</button>
+      <button class="btn secondary" id="approveNo">❓ Bunday oyna chiqmadi</button>`;
+  }
+  // experience
+  const selected = step.selected ?? [];
+  const cells = [1, 2, 3, 4, 5, 6]
+    .map((n) => `<button class="xp-cell ${selected.includes(n) ? 'on' : ''}" data-xp="${n}">${selected.includes(n) ? '✅ ' : ''}${n}</button>`)
+    .join('');
+  const confirm =
+    selected.length === 3
+      ? `<button class="btn gold" id="xpConfirm">✅ Tasdiqlash</button>`
+      : `<div class="notice info">3 ta o‘yinni tanlang (${selected.length}/3).</div>`;
+  return `
+    <div class="notice info">${EXPERIENCE_PROMPT}</div>
+    <div class="xp-photo" id="xpPhoto"><div class="spinner"></div></div>
+    <div class="xp-grid">${cells}</div>
+    ${confirm}`;
+}
+
+function wireLoginStep(order, step) {
+  if (step.type === 'secret') {
+    screen.querySelectorAll('[data-secret-save]').forEach((btn) => {
+      const key = btn.dataset.secretSave;
+      const input = screen.querySelector(`[data-secret="${CSS.escape(key)}"]`);
+      const submit = () => submitSecret(order.id, key, input.value, btn);
+      btn.addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
+    });
+    screen.querySelectorAll('[data-secret-missing]').forEach((btn) =>
+      btn.addEventListener('click', () => reportMissingSecret(order.id, btn.dataset.secretMissing)),
+    );
+    return;
+  }
+  if (step.type === 'approval') {
+    document.getElementById('approveYes').addEventListener('click', () => answerApproval(order.id, 'approved'));
+    document.getElementById('approveNo').addEventListener('click', () => answerApproval(order.id, 'missing'));
+    return;
+  }
+  // experience
+  loadExperiencePhoto(order.id);
+  screen.querySelectorAll('[data-xp]').forEach((btn) => btn.addEventListener('click', () => toggleExperience(order.id, Number(btn.dataset.xp))));
+  const confirm = document.getElementById('xpConfirm');
+  if (confirm) confirm.addEventListener('click', () => confirmExperience(order.id));
+}
+
+async function submitSecret(orderId, key, value, btn) {
+  if (!String(value ?? '').trim()) return fail('Ma’lumotni kiriting.');
+  if (btn) btn.disabled = true;
+  try {
+    await api(`/orders/${orderId}/secret`, { method: 'POST', json: { key, value } });
+    toast('✅ Qabul qilindi va shifrlandi.');
+    replace({ name: 'order', orderId });
+  } catch (error) {
+    if (btn) btn.disabled = false;
+    fail(error.message);
+  }
+}
+
+async function reportMissingSecret(orderId, key) {
+  try {
+    await api(`/orders/${orderId}/secret-missing`, { method: 'POST', json: { key } });
+    toast('📨 Adminga xabar berdik.');
+    replace({ name: 'order', orderId });
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+async function answerApproval(orderId, answer) {
+  try {
+    await api(`/orders/${orderId}/approval`, { method: 'POST', json: { answer } });
+    toast(answer === 'approved' ? '✅ Rahmat! Adminga xabar berdik.' : '📨 Adminga xabar berdik.');
+    replace({ name: 'order', orderId });
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+async function toggleExperience(orderId, n) {
+  try {
+    await api(`/orders/${orderId}/experience/toggle`, { method: 'POST', json: { n } });
+    replace({ name: 'order', orderId });
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+async function confirmExperience(orderId) {
+  try {
+    await api(`/orders/${orderId}/experience/confirm`, { method: 'POST' });
+    toast('✅ Tanlovingiz yuborildi!');
+    replace({ name: 'order', orderId });
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+async function loadExperiencePhoto(orderId) {
+  const el = document.getElementById('xpPhoto');
+  if (!el) return;
+  try {
+    const blob = await apiBlob(`/orders/${orderId}/experience-photo`);
+    el.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" />`;
+  } catch {
+    el.innerHTML = '<div class="notice warn">Rasmni yuklab bo‘lmadi. «Holatni yangilash»ni bosing.</div>';
+  }
 }
 
 function cancelOrder(order) {

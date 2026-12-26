@@ -184,4 +184,120 @@ if (!skip) {
       'the chat menu button was configured',
     );
   });
+
+  // --- login data (same flow as the bot, now done inside the Mini App) ---
+
+  const robloxProduct = async () => {
+    const catalog = await call('/api/catalog');
+    const game = catalog.data.games.find((g) => g.slug === 'roblox');
+    assert.ok(game, 'the Roblox game is listed');
+    return game.products[0];
+  };
+  const placeRoblox = async () => {
+    const rbx = await robloxProduct();
+    const create = await postJson('/api/orders', {
+      items: [{ productId: rbx.id, quantity: 1, price: rbx.price }],
+      answers: { roblox_username: ANSWERS.roblox_username },
+      idempotencyKey: keyOf(),
+    });
+    assert.equal(create.status, 200, JSON.stringify(create.data));
+    return create.data.order;
+  };
+  // A stored password, so missingSecret is satisfied and the next step (code/approval/experience) is the one shown.
+  const withPassword = { key: 'roblox_password', data: { v: 1 }, expiresAt: new Date(Date.now() + 3_600_000) };
+
+  test('a Roblox order asks for the password, stores it encrypted, and rejects a bad one', async () => {
+    const order = await placeRoblox();
+    assert.equal(order.loginStep?.type, 'secret');
+    assert.equal(order.loginStep.automatic, true);
+    assert.equal(order.loginStep.secrets[0].key, 'roblox_password');
+
+    const bad = await postJson(`/api/orders/${order.id}/secret`, { key: 'roblox_password', value: 'x' });
+    assert.equal(bad.status, 400);
+
+    const ok = await postJson(`/api/orders/${order.id}/secret`, { key: 'roblox_password', value: 'my-strong-pass' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    assert.equal(ok.data.order.loginStep, null, 'nothing else is pending before payment');
+    assert.ok(ok.data.paymentDetails, 'still unpaid, so payment details come back');
+
+    const stored = await db.collection('orders').findOne({ orderNumber: order.orderNumber });
+    const entry = (stored.secrets ?? []).find((s) => s.key === 'roblox_password');
+    assert.ok(entry, 'the password is stored');
+    assert.ok(!JSON.stringify(entry.data).includes('my-strong-pass'), 'the password is encrypted, not plaintext');
+  });
+
+  test('a requested Roblox code can be reported missing from the Mini App', async () => {
+    const order = await placeRoblox();
+    await db.collection('orders').updateOne(
+      { orderNumber: order.orderNumber },
+      { $set: { status: 'confirmed', secrets: [withPassword], secretRequests: [{ key: 'roblox_code', requestedAt: new Date() }] } },
+    );
+    const detail = await call(`/api/orders/${order.id}`);
+    assert.equal(detail.data.order.loginStep?.type, 'secret');
+    assert.equal(detail.data.order.loginStep.secrets[0].key, 'roblox_code');
+
+    const before = telegram.calls.length;
+    const miss = await postJson(`/api/orders/${order.id}/secret-missing`, { key: 'roblox_code' });
+    assert.equal(miss.status, 200, JSON.stringify(miss.data));
+    const stored = await db.collection('orders').findOne({ orderNumber: order.orderNumber });
+    assert.ok(stored.secretRequests.find((r) => r.key === 'roblox_code')?.missing, 'the request is marked missing');
+    await waitFor(
+      () => telegram.calls.slice(before).some((c) => c.method === 'sendMessage' && c.chat_id === ADMIN_ID),
+      'the admin is told the code is missing',
+    );
+  });
+
+  test('a Roblox login approval can be answered from the Mini App', async () => {
+    const order = await placeRoblox();
+    await db.collection('orders').updateOne(
+      { orderNumber: order.orderNumber },
+      { $set: { status: 'confirmed', secrets: [withPassword], loginApproval: { requestedAt: new Date() } } },
+    );
+    const detail = await call(`/api/orders/${order.id}`);
+    assert.equal(detail.data.order.loginStep?.type, 'approval');
+
+    const before = telegram.calls.length;
+    const ans = await postJson(`/api/orders/${order.id}/approval`, { answer: 'approved' });
+    assert.equal(ans.status, 200, JSON.stringify(ans.data));
+    const stored = await db.collection('orders').findOne({ orderNumber: order.orderNumber });
+    assert.equal(stored.loginApproval.answer, 'approved');
+    await waitFor(
+      () => telegram.calls.slice(before).some((c) => c.method === 'sendMessage' && c.chat_id === ADMIN_ID),
+      'the admin hears about the approval',
+    );
+
+    const bad = await postJson(`/api/orders/${order.id}/approval`, { answer: 'nonsense' });
+    assert.equal(bad.status, 400);
+  });
+
+  test('the Roblox experience pick-3 can be answered from the Mini App', async () => {
+    const order = await placeRoblox();
+    await db.collection('orders').updateOne(
+      { orderNumber: order.orderNumber },
+      { $set: { status: 'confirmed', secrets: [withPassword], experienceCheck: { requestedAt: new Date(), photoFileId: 'photo-xyz', selected: [] } } },
+    );
+    const detail = await call(`/api/orders/${order.id}`);
+    assert.equal(detail.data.order.loginStep?.type, 'experience');
+
+    await postJson(`/api/orders/${order.id}/experience/toggle`, { n: 1 });
+    await postJson(`/api/orders/${order.id}/experience/toggle`, { n: 3 });
+    const third = await postJson(`/api/orders/${order.id}/experience/toggle`, { n: 5 });
+    assert.deepEqual(third.data.order.loginStep.selected, [1, 3, 5]);
+
+    // A fourth pick is refused.
+    const fourth = await postJson(`/api/orders/${order.id}/experience/toggle`, { n: 2 });
+    assert.equal(fourth.status, 400);
+
+    const before = telegram.calls.length;
+    const confirm = await call(`/api/orders/${order.id}/experience/confirm`, { method: 'POST' });
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.data));
+    assert.equal(confirm.data.order.loginStep, null);
+    const stored = await db.collection('orders').findOne({ orderNumber: order.orderNumber });
+    assert.ok(stored.experienceCheck.answeredAt, 'the answer is recorded');
+    assert.deepEqual(stored.experienceCheck.selected, [1, 3, 5]);
+    await waitFor(
+      () => telegram.calls.slice(before).some((c) => c.method === 'sendMessage' && c.chat_id === ADMIN_ID),
+      'the admin hears about the experience answer',
+    );
+  });
 }
