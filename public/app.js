@@ -89,6 +89,7 @@ const PRODUCT_IMG = {
   'telegram-premium': { subscription: 'products/tg-premium.png' },
 };
 function productImg(gameSlug, product) {
+  if (product?.image) return product.image; // an admin-uploaded photo wins over the bundled one
   const map = PRODUCT_IMG[gameSlug];
   if (!map) return null;
   return map[product.name] || map[product.productType] || null;
@@ -1229,12 +1230,14 @@ async function viewAdminProducts() {
           .map(
             (p) => `
             <div class="product${p.isActive ? '' : ' dim'}">
+              ${p.image ? `<div class="pthumb"><img src="${esc(p.image)}" alt="" loading="lazy" /></div>` : ''}
               <div class="product-info">
                 <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}${off(p.isActive)}</div>
                 <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
                 <div class="product-price">${money(p.price)}</div>
               </div>
               <div class="product-ops">
+                <button class="iconbtn" data-img="${p.id}" title="Rasm">${icon('image')}</button>
                 <button class="iconbtn" data-price="${p.id}" title="Narx">${icon('wallet')}</button>
                 <button class="iconbtn" data-editprod="${p.id}">${icon('edit')}</button>
                 <button class="iconbtn danger" data-delprod="${p.id}">${icon('x')}</button>
@@ -1261,6 +1264,7 @@ async function viewAdminProducts() {
   screen.querySelectorAll('[data-editprod]').forEach((el) => (el.onclick = () => adminEditProduct(prodById(el.dataset.editprod), meta, reload)));
   screen.querySelectorAll('[data-delprod]').forEach((el) => (el.onclick = () => adminDeleteProduct(prodById(el.dataset.delprod), reload)));
   screen.querySelectorAll('[data-price]').forEach((el) => (el.onclick = () => adminEditPrice(prodById(el.dataset.price), reload)));
+  screen.querySelectorAll('[data-img]').forEach((el) => (el.onclick = () => adminUploadProductImage(prodById(el.dataset.img), reload)));
 }
 
 function fieldOptions(meta) {
@@ -1358,21 +1362,47 @@ function adminAddProduct(game, meta, reload) {
 
 function adminEditProduct(product, meta, reload) {
   if (!product) return;
+  const fields = [
+    { name: 'name', label: 'Nomi', max: 64, value: product.name },
+    { name: 'amount', label: 'Miqdor', max: 32, value: product.amount },
+    { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: product.productType },
+    { name: 'isActive', label: 'Faol (do‘konda ko‘rinadi)', type: 'checkbox', value: product.isActive },
+  ];
+  if (product.image) fields.push({ name: 'removeImage', label: 'Yuklangan rasmni o‘chirish', type: 'checkbox', value: false });
   showForm(
     'Mahsulot',
-    [
-      { name: 'name', label: 'Nomi', max: 64, value: product.name },
-      { name: 'amount', label: 'Miqdor', max: 32, value: product.amount },
-      { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: product.productType },
-      { name: 'isActive', label: 'Faol (do‘konda ko‘rinadi)', type: 'checkbox', value: product.isActive },
-    ],
+    fields,
     async (v) => {
       if (!v.name || !v.amount) return fail('Nom va miqdor kerak.') ?? false;
       await api(`/admin/products/${product.id}`, { method: 'POST', json: { name: v.name, amount: v.amount, productType: v.productType, isActive: v.isActive } });
+      if (v.removeImage) await api(`/admin/products/${product.id}/image`, { method: 'DELETE' });
       toast('✅ Saqlandi.');
       reload();
     },
   );
+}
+
+// Opens a file picker and uploads the chosen photo for a product (raw bytes, like the receipt upload).
+function adminUploadProductImage(product, reload) {
+  if (!product) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/jpeg,image/png,image/webp';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return fail('Rasm hajmi 2MB dan oshmasligi kerak.');
+    try {
+      toast('Rasm yuklanmoqda...');
+      const buffer = await file.arrayBuffer();
+      await api(`/admin/products/${product.id}/image`, { method: 'POST', raw: buffer, rawType: file.type || 'image/jpeg' });
+      toast('✅ Rasm qo‘shildi.');
+      reload();
+    } catch (error) {
+      adminError(error);
+    }
+  };
+  input.click();
 }
 
 function adminDeleteProduct(product, reload) {

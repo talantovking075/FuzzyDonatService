@@ -12,7 +12,7 @@ import {
   submitPaymentProof,
 } from '../services/order.service.js';
 import { getActiveGame, listActiveGames } from '../services/game.service.js';
-import { listActiveProducts } from '../services/product.service.js';
+import { getProductImage, listActiveProducts } from '../services/product.service.js';
 import { getPaymentDetails, getPaymentProvider } from '../services/payment/index.js';
 import { registerUser } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -74,6 +74,19 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     if (!isDatabaseReady()) return res.status(503).json({ error: 'Server tayyorlanmoqda. Birozdan so‘ng urinib ko‘ring.' });
     next();
   });
+
+  // A product's photo. Public and cacheable on purpose: an <img> tag cannot send the Telegram signature, and a
+  // shop photo is not sensitive. Registered before the auth gate. The bytes live in the ProductImage collection.
+  router.get(
+    '/img/product/:id',
+    route(async (req, res) => {
+      const image = /^[a-f\d]{24}$/i.test(req.params.id) ? await getProductImage(req.params.id) : null;
+      if (!image) return res.status(404).end();
+      res.setHeader('Content-Type', image.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.end(image.data);
+    }),
+  );
 
   // Authenticates every call: a valid Telegram signature, then the matching customer record.
   router.use(

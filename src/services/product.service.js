@@ -1,5 +1,5 @@
 import { PRODUCTS_PER_PAGE } from '../config/constants.js';
-import { Game, PriceHistory, Product } from '../models/index.js';
+import { Game, PriceHistory, Product, ProductImage } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { withTransaction } from '../utils/database.js';
 import { paginate } from '../utils/paginate.js';
@@ -153,6 +153,46 @@ export async function verifyAllPrices(gameId, adminId) {
   }
   return modifiedCount;
 }
+
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+export const MAX_IMAGE_BYTES = 1_500_000;
+
+/** Stores (or replaces) a product's custom photo in its own collection and stamps the product for cache-busting. */
+export async function setProductImage(id, data, contentType, adminId) {
+  if (!IMAGE_TYPES.has(contentType)) throw new AppError('Faqat JPG, PNG yoki WEBP rasm yuboring.');
+  if (!Buffer.isBuffer(data) || data.length === 0) throw new AppError('Rasm bo‘sh.');
+  if (data.length > MAX_IMAGE_BYTES) throw new AppError('Rasm hajmi 1.5MB dan oshmasligi kerak.');
+  return withTransaction(async (session) => {
+    const product = await Product.findOne({ _id: id, deletedAt: null }).session(session);
+    if (!product) throw new AppError(NOT_FOUND);
+    await ProductImage.findOneAndUpdate({ productId: id }, { $set: { data, contentType } }, { upsert: true, session });
+    product.imageUpdatedAt = new Date();
+    await product.save({ session });
+    await logAdminAction(
+      { adminId, action: 'product.image', targetType: 'Product', targetId: id, targetLabel: product.name, newValue: { bytes: data.length } },
+      session,
+    );
+    return product;
+  });
+}
+
+/** Removes a product's custom photo; the shop falls back to the bundled image or the emoji. */
+export async function deleteProductImage(id, adminId) {
+  return withTransaction(async (session) => {
+    const product = await Product.findOne({ _id: id, deletedAt: null }).session(session);
+    if (!product) throw new AppError(NOT_FOUND);
+    await ProductImage.deleteOne({ productId: id }, { session });
+    product.imageUpdatedAt = null;
+    await product.save({ session });
+    await logAdminAction(
+      { adminId, action: 'product.image_delete', targetType: 'Product', targetId: id, targetLabel: product.name },
+      session,
+    );
+    return product;
+  });
+}
+
+export const getProductImage = (id) => ProductImage.findOne({ productId: id });
 
 /** Soft deletion: orders keep referring to the product. */
 export async function deleteProduct(id, adminId) {

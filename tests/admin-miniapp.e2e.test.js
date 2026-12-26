@@ -127,6 +127,41 @@ if (!skip) {
     assert.equal(ok.data.product.price, newPrice);
   });
 
+  test('the admin uploads, serves and removes a product photo', async () => {
+    const product = (await asAdmin('/api/admin/products')).data.games[0].products[0];
+    assert.equal(product.image, null, 'a product starts with no custom photo');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+    // A non-admin cannot upload.
+    const blocked = await asCustomer(`/api/admin/products/${product.id}/image`, { method: 'POST', raw: png, rawType: 'image/png' });
+    assert.equal(blocked.status, 400);
+
+    // The admin uploads a photo.
+    const up = await asAdmin(`/api/admin/products/${product.id}/image`, { method: 'POST', raw: png, rawType: 'image/png' });
+    assert.equal(up.status, 200, JSON.stringify(up.data));
+    assert.ok(up.data.product.image, 'the product now carries an image url');
+
+    // It is served publicly (an <img> tag sends no Telegram signature).
+    const img = await fetch(`${base()}/api/img/product/${product.id}`);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get('content-type'), 'image/png');
+    assert.equal(Buffer.from(await img.arrayBuffer()).length, png.length);
+
+    // The shop shows the url to customers.
+    const shop = await asCustomer('/api/catalog');
+    assert.ok(shop.data.games.flatMap((g) => g.products).find((p) => p.id === product.id).image);
+
+    // A wrong content type is refused.
+    const badType = await asAdmin(`/api/admin/products/${product.id}/image`, { method: 'POST', raw: Buffer.from('x'), rawType: 'text/plain' });
+    assert.equal(badType.status, 400);
+
+    // Remove it.
+    const del = await asAdmin(`/api/admin/products/${product.id}/image`, { method: 'DELETE' });
+    assert.equal(del.status, 200);
+    assert.equal(del.data.product.image, null);
+    assert.equal((await fetch(`${base()}/api/img/product/${product.id}`)).status, 404);
+  });
+
   test('the admin creates, edits and deletes categories and products', async () => {
     // A non-admin cannot write to the catalog.
     const blocked = await asCustomer('/api/admin/games', { method: 'POST', body: { name: 'X', emoji: '🎮', requiredField: 'game_id' } });

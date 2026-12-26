@@ -27,6 +27,10 @@ export const fieldMeta = (key) => {
   return field && { key, label: field.label, prompt: field.prompt, example: field.example, offerOwnUsername: Boolean(field.offerOwnUsername) };
 };
 
+/** The public URL of a product's uploaded photo, with a cache-busting stamp, or null when it has none. */
+const productImage = (product) =>
+  product.imageUpdatedAt ? `/api/img/product/${product.id}?v=${new Date(product.imageUpdatedAt).getTime()}` : null;
+
 export const serializeProduct = (product) => ({
   id: product.id,
   name: product.name,
@@ -36,6 +40,7 @@ export const serializeProduct = (product) => ({
   productType: product.productType,
   productTypeLabel: PRODUCT_TYPE_LABEL[product.productType] ?? product.productType,
   requiredFields: product.requiredFields ?? [],
+  image: productImage(product),
 });
 
 export const serializeGame = (game, products) => ({
@@ -191,6 +196,7 @@ export const serializeAdminProduct = (product) => ({
   requiredFields: product.requiredFields ?? [],
   isActive: product.isActive !== false,
   priceVerified: Boolean(product.priceVerified),
+  image: productImage(product),
 });
 
 /** A category as the admin panel edits it (all fields, active flag included). */

@@ -1,6 +1,7 @@
 export { User } from './User.js';
 export { Game } from './Game.js';
 export { Product } from './Product.js';
+export { ProductImage } from './ProductImage.js';
 export { Order } from './Order.js';
 export { PriceHistory } from './PriceHistory.js';
 export { AdminLog } from './AdminLog.js';

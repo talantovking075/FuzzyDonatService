@@ -18,6 +18,8 @@ const productSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     // False until somebody checked the price; the admin panel shows a warning.
     priceVerified: { type: Boolean, default: false },
+    // Set when the admin uploads a custom photo (stored in the ProductImage collection); used to cache-bust the URL.
+    imageUpdatedAt: { type: Date, default: null },
     // Identifies seeded products so that re-seeding never duplicates or overwrites them.
     seedKey: { type: String, immutable: true },
     deletedAt: { type: Date, default: null },

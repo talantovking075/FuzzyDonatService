@@ -9,7 +9,7 @@ import {
   rejectPayment,
 } from '../services/order.service.js';
 import { createGame, deleteGame, listAllGames, reorderGames, updateGame } from '../services/game.service.js';
-import { changePrice, createProduct, deleteProduct, listAllProducts, updateProduct } from '../services/product.service.js';
+import { changePrice, createProduct, deleteProduct, deleteProductImage, listAllProducts, setProductImage, updateProduct } from '../services/product.service.js';
 import { getStatistics } from '../services/statistics.service.js';
 import { countBanned, getCustomer, listCustomers, setBanned } from '../services/user.service.js';
 import { getCustomerSummary } from '../services/order.service.js';
@@ -332,6 +332,29 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       guard(req);
       await deleteProduct(requireId(req.params.id), adminId);
       res.json({ ok: true });
+    }),
+  );
+
+  // Upload (or replace) a product's photo. The raw image bytes are stored in the ProductImage collection.
+  router.post(
+    '/products/:id/image',
+    express.raw({ type: () => true, limit: 2 * 1024 * 1024 }),
+    route(async (req, res) => {
+      guard(req);
+      const id = requireId(req.params.id);
+      const type = (req.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (!IMAGE_TYPES.has(type)) throw new AppError('Faqat JPG, PNG yoki WEBP rasm yuboring.');
+      const product = await setProductImage(id, req.body, type, adminId);
+      res.json({ product: serializeAdminProduct(product) });
+    }),
+  );
+
+  router.delete(
+    '/products/:id/image',
+    route(async (req, res) => {
+      guard(req);
+      const product = await deleteProductImage(requireId(req.params.id), adminId);
+      res.json({ product: serializeAdminProduct(product) });
     }),
   );
 
