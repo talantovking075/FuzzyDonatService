@@ -127,6 +127,49 @@ if (!skip) {
     assert.equal(ok.data.product.price, newPrice);
   });
 
+  test('the admin creates, edits and deletes categories and products', async () => {
+    // A non-admin cannot write to the catalog.
+    const blocked = await asCustomer('/api/admin/games', { method: 'POST', body: { name: 'X', emoji: '🎮', requiredField: 'game_id' } });
+    assert.equal(blocked.status, 400);
+
+    // The management list carries the form options.
+    const meta = (await asAdmin('/api/admin/products')).data.meta;
+    assert.ok(meta.productTypes.length > 0 && meta.fields.length > 0);
+
+    // Create a category.
+    const game = await asAdmin('/api/admin/games', { method: 'POST', body: { name: 'Mobile Legends', emoji: '🎮', description: 'MLBB', requiredField: 'game_id' } });
+    assert.equal(game.status, 200, JSON.stringify(game.data));
+    const gameId = game.data.game.id;
+
+    // Create a product; it inherits the category's required field.
+    const product = await asAdmin('/api/admin/products', { method: 'POST', body: { gameId, name: '100 Diamonds', amount: '100', price: 25000, productType: 'currency' } });
+    assert.equal(product.status, 200, JSON.stringify(product.data));
+    const productId = product.data.product.id;
+    assert.equal(product.data.product.price, 25000);
+    assert.deepEqual(product.data.product.requiredFields, ['game_id']);
+
+    // A wrong product type is refused.
+    const badType = await asAdmin('/api/admin/products', { method: 'POST', body: { gameId, name: 'Y', amount: '1', price: 1, productType: 'nope' } });
+    assert.equal(badType.status, 400);
+
+    // The new product shows up in the shop.
+    const shop = await asCustomer('/api/catalog');
+    assert.equal(shop.data.games.find((g) => g.id === gameId)?.products.some((p) => p.id === productId), true);
+
+    // Edit the product and the category.
+    assert.equal((await asAdmin(`/api/admin/products/${productId}`, { method: 'POST', body: { name: '110 Diamonds', amount: '110' } })).status, 200);
+    assert.equal((await asAdmin(`/api/admin/games/${gameId}`, { method: 'POST', body: { name: 'MLBB', emoji: '🔥', defaultRequiredFields: ['game_id'] } })).status, 200);
+
+    // Delete the product -> gone from the shop.
+    assert.equal((await asAdmin(`/api/admin/products/${productId}`, { method: 'DELETE' })).status, 200);
+    const shop2 = await asCustomer('/api/catalog');
+    assert.notEqual(shop2.data.games.find((g) => g.id === gameId)?.products.some((p) => p.id === productId), true);
+
+    // Delete the category -> gone from the shop.
+    assert.equal((await asAdmin(`/api/admin/games/${gameId}`, { method: 'DELETE' })).status, 200);
+    assert.equal((await asCustomer('/api/catalog')).data.games.some((g) => g.id === gameId), false);
+  });
+
   test('the admin lists, bans and unbans a customer', async () => {
     const list = await asAdmin('/api/admin/customers?page=1');
     assert.equal(list.status, 200);

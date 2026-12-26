@@ -8,20 +8,43 @@ import {
   listOrders,
   rejectPayment,
 } from '../services/order.service.js';
-import { listActiveGames } from '../services/game.service.js';
-import { changePrice, listActiveProducts } from '../services/product.service.js';
+import { createGame, deleteGame, listAllGames, updateGame } from '../services/game.service.js';
+import { changePrice, createProduct, deleteProduct, listAllProducts, updateProduct } from '../services/product.service.js';
 import { getStatistics } from '../services/statistics.service.js';
 import { countBanned, getCustomer, listCustomers, setBanned } from '../services/user.service.js';
 import { getCustomerSummary } from '../services/order.service.js';
+import { CUSTOMER_FIELD_KEYS } from '../config/customerFields.js';
+import { MAX_PRICE, PRODUCT_TYPE_LABEL } from '../config/constants.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../utils/logger.js';
 import {
+  catalogMeta,
   serializeAdminCustomer,
+  serializeAdminGame,
   serializeAdminOrder,
   serializeAdminOrderRow,
   serializeAdminProduct,
-  serializeGame,
 } from './serialize.js';
+
+const PRODUCT_TYPES = new Set(Object.keys(PRODUCT_TYPE_LABEL));
+const FIELD_KEYS = new Set(CUSTOMER_FIELD_KEYS);
+
+/** Trims a required text field and enforces a maximum length, or rejects it. */
+function text(value, { label, max, min = 1 }) {
+  const trimmed = String(value ?? '').trim();
+  if (trimmed.length < min) throw new AppError(`${label} bo‘sh bo‘lmasin.`);
+  if (trimmed.length > max) throw new AppError(`${label} juda uzun (${max} belgigacha).`);
+  return trimmed;
+}
+
+/** A whole-som price inside the allowed range, or an error. */
+function priceOf(value) {
+  const price = Number(value);
+  if (!Number.isInteger(price) || price < 1 || price > MAX_PRICE) {
+    throw new AppError(`Narx 1 so‘mdan ${MAX_PRICE.toLocaleString('ru-RU')} so‘mgacha butun son bo‘lsin.`);
+  }
+  return price;
+}
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const STATUSES = new Set(Object.values(ORDER_STATUS));
@@ -33,11 +56,11 @@ const requireId = (id) => {
   return id;
 };
 
-/** Every active product of a category, following the catalog's own pagination. */
-async function allActiveProducts(gameId) {
+/** Every product of a category (across pages), using the given paginated lister. */
+async function allProductsWith(lister, gameId) {
   const items = [];
   for (let page = 1; ; page += 1) {
-    const result = await listActiveProducts(gameId, page);
+    const result = await lister(gameId, page);
     items.push(...result.items);
     if (page >= result.pages || result.items.length === 0) return items;
   }
@@ -235,19 +258,57 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
     }),
   );
 
-  // --- Statistics-adjacent management: products (price), customers, broadcast. ---
+  // --- Catalog management: categories (games) and products, full CRUD. ---
 
+  // The whole catalog, including inactive categories and products, so the admin can manage everything.
   router.get(
     '/products',
     route(async (req, res) => {
       guard(req);
-      const games = await listActiveGames();
+      const games = await listAllGames();
       const catalog = [];
       for (const game of games) {
-        const items = await allActiveProducts(game.id);
-        if (items.length > 0) catalog.push({ ...serializeGame(game, []), products: items.map(serializeAdminProduct) });
+        const items = await allProductsWith(listAllProducts, game.id);
+        catalog.push({ ...serializeAdminGame(game), products: items.map(serializeAdminProduct) });
       }
-      res.json({ games: catalog });
+      res.json({ games: catalog, meta: catalogMeta() });
+    }),
+  );
+
+  // Create a product in a category. The required fields are copied from the category's default.
+  router.post(
+    '/products',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const gameId = requireId(req.body?.gameId);
+      const name = text(req.body?.name, { label: 'Nom', max: 64 });
+      const amount = text(req.body?.amount, { label: 'Miqdor', max: 32 });
+      const price = priceOf(req.body?.price);
+      const productType = String(req.body?.productType ?? 'currency');
+      if (!PRODUCT_TYPES.has(productType)) throw new AppError('Mahsulot turi noto‘g‘ri.');
+      const product = await createProduct({ gameId, name, amount, price, productType }, adminId);
+      res.json({ product: serializeAdminProduct(product) });
+    }),
+  );
+
+  // Edit a product's text fields (name, amount, type). Price has its own endpoint for the price history.
+  router.post(
+    '/products/:id',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const id = requireId(req.params.id);
+      const updates = {};
+      if (req.body?.name !== undefined) updates.name = text(req.body.name, { label: 'Nom', max: 64 });
+      if (req.body?.amount !== undefined) updates.amount = text(req.body.amount, { label: 'Miqdor', max: 32 });
+      if (req.body?.productType !== undefined) {
+        if (!PRODUCT_TYPES.has(req.body.productType)) throw new AppError('Mahsulot turi noto‘g‘ri.');
+        updates.productType = req.body.productType;
+      }
+      if (req.body?.isActive !== undefined) updates.isActive = Boolean(req.body.isActive);
+      for (const [field, value] of Object.entries(updates)) await updateProduct(id, field, value, adminId);
+      res.json({ ok: true });
     }),
   );
 
@@ -258,11 +319,66 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       guard(req);
       const id = requireId(req.params.id);
       const expectedPrice = Number(req.body?.expectedPrice);
-      const newPrice = Number(req.body?.newPrice);
       if (!Number.isInteger(expectedPrice) || expectedPrice < 0) throw new AppError('Joriy narx noto‘g‘ri.');
-      if (!Number.isInteger(newPrice) || newPrice < 1 || newPrice > 100_000_000) throw new AppError('Yangi narx 1 so‘mdan katta butun son bo‘lsin.');
+      const newPrice = priceOf(req.body?.newPrice);
       const product = await changePrice({ productId: id, expectedPrice, newPrice, adminId });
       res.json({ product: serializeAdminProduct(product) });
+    }),
+  );
+
+  router.delete(
+    '/products/:id',
+    route(async (req, res) => {
+      guard(req);
+      await deleteProduct(requireId(req.params.id), adminId);
+      res.json({ ok: true });
+    }),
+  );
+
+  // Create a category. A new category starts with one required customer field.
+  router.post(
+    '/games',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const name = text(req.body?.name, { label: 'Nom', max: 64 });
+      const emoji = text(req.body?.emoji, { label: 'Emoji', max: 16 });
+      const description = String(req.body?.description ?? '').trim().slice(0, 500);
+      const requiredField = String(req.body?.requiredField ?? 'delivery_info');
+      if (!FIELD_KEYS.has(requiredField)) throw new AppError('Mijoz maydoni noto‘g‘ri.');
+      const game = await createGame({ name, emoji, description, requiredField }, adminId);
+      res.json({ game: serializeAdminGame(game) });
+    }),
+  );
+
+  // Edit a category's fields (name, emoji, description, active flag, default required field).
+  router.post(
+    '/games/:id',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const id = requireId(req.params.id);
+      const updates = {};
+      if (req.body?.name !== undefined) updates.name = text(req.body.name, { label: 'Nom', max: 64 });
+      if (req.body?.emoji !== undefined) updates.emoji = text(req.body.emoji, { label: 'Emoji', max: 16 });
+      if (req.body?.description !== undefined) updates.description = String(req.body.description).trim().slice(0, 500);
+      if (req.body?.isActive !== undefined) updates.isActive = Boolean(req.body.isActive);
+      if (req.body?.defaultRequiredFields !== undefined) {
+        const fields = [].concat(req.body.defaultRequiredFields).map(String);
+        if (fields.length === 0 || !fields.every((key) => FIELD_KEYS.has(key))) throw new AppError('Mijoz maydoni noto‘g‘ri.');
+        updates.defaultRequiredFields = fields;
+      }
+      for (const [field, value] of Object.entries(updates)) await updateGame(id, field, value, adminId);
+      res.json({ ok: true });
+    }),
+  );
+
+  router.delete(
+    '/games/:id',
+    route(async (req, res) => {
+      guard(req);
+      await deleteGame(requireId(req.params.id), adminId);
+      res.json({ ok: true });
     }),
   );
 

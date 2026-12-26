@@ -188,7 +188,28 @@ export const serializeAdminProduct = (product) => ({
   currency: product.currency ?? CURRENCY,
   productType: product.productType,
   productTypeLabel: PRODUCT_TYPE_LABEL[product.productType] ?? product.productType,
+  requiredFields: product.requiredFields ?? [],
+  isActive: product.isActive !== false,
   priceVerified: Boolean(product.priceVerified),
+});
+
+/** A category as the admin panel edits it (all fields, active flag included). */
+export const serializeAdminGame = (game) => ({
+  id: game.id,
+  slug: game.slug,
+  name: game.name,
+  emoji: game.emoji,
+  description: game.description ?? '',
+  imageUrl: game.imageUrl ?? null,
+  isActive: game.isActive !== false,
+  sortOrder: game.sortOrder ?? 0,
+  defaultRequiredFields: game.defaultRequiredFields ?? [],
+});
+
+/** Options the catalog forms need: product types and the customer fields a product can require. */
+export const catalogMeta = () => ({
+  productTypes: Object.entries(PRODUCT_TYPE_LABEL).map(([value, label]) => ({ value, label })),
+  fields: Object.entries(CUSTOMER_FIELDS).map(([key, field]) => ({ key, label: field.label })),
 });
 
 export const serializeAdminCustomer = (user, summary) => ({

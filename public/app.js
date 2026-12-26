@@ -48,6 +48,8 @@ const ICON_PATHS = {
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
   gamepad: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
 };
 function icon(name, cls = '') {
   const p = ICON_PATHS[name];
@@ -825,7 +827,7 @@ async function viewAdminHome() {
       <div class="row"><span class="k">${icon('x')} Bekor qilingan</span><span class="v">${s.cancelled}</span></div>
     </div>
     <button class="btn" id="aOrders">${icon('cart')} Buyurtmalar</button>
-    <button class="btn secondary" id="aProducts">${icon('box')} Mahsulotlar va narx</button>
+    <button class="btn secondary" id="aProducts">${icon('box')} Mahsulot va kategoriya</button>
     <button class="btn secondary" id="aCustomers">${icon('users')} Mijozlar</button>
     <button class="btn secondary" id="aBroadcast">${icon('megaphone')} Xabar tarqatish</button>
     <button class="btn ghost" id="aRefresh">${icon('refresh')} Yangilash</button>`;
@@ -1138,6 +1140,62 @@ async function adminBanCustomer(cust, reload) {
   else run();
 }
 
+/** A small modal form overlay. Telegram's WebApp has no multi-field popup, so we render our own. */
+function showForm(title, fields, onSubmit) {
+  const overlay = document.createElement('div');
+  overlay.className = 'form-overlay';
+  const body = fields
+    .map((f) => {
+      const id = `f_${f.name}`;
+      if (f.type === 'select') {
+        const opts = f.options
+          .map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(f.value) ? ' selected' : ''}>${esc(o.label)}</option>`)
+          .join('');
+        return `<label class="fl">${esc(f.label)}<select id="${id}">${opts}</select></label>`;
+      }
+      if (f.type === 'textarea') return `<label class="fl">${esc(f.label)}<textarea id="${id}" rows="2" maxlength="${f.max || 500}">${esc(f.value || '')}</textarea></label>`;
+      if (f.type === 'checkbox') return `<label class="fl fl-row"><input type="checkbox" id="${id}"${f.value ? ' checked' : ''} /> ${esc(f.label)}</label>`;
+      return `<label class="fl">${esc(f.label)}<input id="${id}" type="text"${f.inputmode ? ` inputmode="${f.inputmode}"` : ''} value="${esc(f.value ?? '')}" maxlength="${f.max || 64}" placeholder="${esc(f.placeholder || '')}" /></label>`;
+    })
+    .join('');
+  overlay.innerHTML = `
+    <div class="form-card">
+      <div class="form-title">${esc(title)}</div>
+      ${body}
+      <div class="form-actions">
+        <button class="btn secondary" data-cancel>${icon('x')} Bekor</button>
+        <button class="btn gold" data-save>${icon('check')} Saqlash</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.querySelector('[data-cancel]').onclick = close;
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
+  const saveBtn = overlay.querySelector('[data-save]');
+  saveBtn.onclick = async () => {
+    const values = {};
+    for (const f of fields) {
+      const el = overlay.querySelector(`#f_${f.name}`);
+      values[f.name] = f.type === 'checkbox' ? el.checked : el.value.trim();
+    }
+    saveBtn.disabled = true;
+    const result = await Promise.resolve(onSubmit(values)).catch((error) => {
+      adminError(error);
+      return false;
+    });
+    saveBtn.disabled = false;
+    if (result !== false) close();
+  };
+  overlay.querySelector('input, select, textarea')?.focus();
+}
+
+function confirmAction(message, run) {
+  if (tg?.showConfirm) tg.showConfirm(message, (ok) => ok && run());
+  else if (window.confirm(message)) run();
+}
+
 async function viewAdminProducts() {
   loading();
   let data;
@@ -1148,54 +1206,181 @@ async function viewAdminProducts() {
     screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
     return;
   }
+  const meta = data.meta;
+  const reload = () => viewAdminProducts();
+  const off = (active) => (active ? '' : ' <span class="off-badge">yashirin</span>');
   const games = data.games
     .map(
       (g) => `
-      <div class="section-title">${esc(g.name)}</div>
-      ${g.products
-        .map(
-          (p) => `
-          <div class="product">
-            <div class="product-info">
-              <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}</div>
-              <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
-            </div>
-            <div class="product-right">
-              <div class="product-price">${money(p.price)}</div>
-              <button class="btn secondary sm" data-price="${p.id}" data-current="${p.price}" data-name="${esc(p.name)}">${icon('edit')}</button>
-            </div>
-          </div>`,
-        )
-        .join('')}`,
+      <div class="cat-block">
+        <div class="cat-head">
+          <div class="cat-title"><span class="cat-emoji">${esc(g.emoji || '')}</span>${esc(g.name)}${off(g.isActive)}</div>
+          <div class="cat-ops">
+            <button class="iconbtn" data-editgame="${g.id}">${icon('edit')}</button>
+            <button class="iconbtn danger" data-delgame="${g.id}">${icon('x')}</button>
+          </div>
+        </div>
+        ${g.products
+          .map(
+            (p) => `
+            <div class="product${p.isActive ? '' : ' dim'}">
+              <div class="product-info">
+                <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}${off(p.isActive)}</div>
+                <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
+                <div class="product-price">${money(p.price)}</div>
+              </div>
+              <div class="product-ops">
+                <button class="iconbtn" data-price="${p.id}" title="Narx">${icon('wallet')}</button>
+                <button class="iconbtn" data-editprod="${p.id}">${icon('edit')}</button>
+                <button class="iconbtn danger" data-delprod="${p.id}">${icon('x')}</button>
+              </div>
+            </div>`,
+          )
+          .join('')}
+        <button class="btn ghost sm addprod" data-addprod="${g.id}">${icon('plus')} Mahsulot qo‘shish</button>
+      </div>`,
     )
     .join('');
-  screen.innerHTML = `<div class="page-title">${icon('box')} Mahsulotlar</div>${games || '<div class="empty">Mahsulot yo‘q.</div>'}`;
-  screen.querySelectorAll('[data-price]').forEach((el) =>
-    el.addEventListener('click', () => adminEditPrice(el.dataset.price, Number(el.dataset.current), el.dataset.name)),
+  screen.innerHTML = `
+    <div class="page-title">${icon('box')} Katalog</div>
+    <button class="btn gold" id="addGame">${icon('plus')} Yangi kategoriya</button>
+    ${games || '<div class="empty">Kategoriya yo‘q.</div>'}`;
+  const gameById = (id) => data.games.find((g) => g.id === id);
+  const prodById = (id) => data.games.flatMap((g) => g.products).find((p) => p.id === id);
+  document.getElementById('addGame').onclick = () => adminAddGame(meta, reload);
+  screen.querySelectorAll('[data-editgame]').forEach((el) => (el.onclick = () => adminEditGame(gameById(el.dataset.editgame), meta, reload)));
+  screen.querySelectorAll('[data-delgame]').forEach((el) => (el.onclick = () => adminDeleteGame(gameById(el.dataset.delgame), reload)));
+  screen.querySelectorAll('[data-addprod]').forEach((el) => (el.onclick = () => adminAddProduct(gameById(el.dataset.addprod), meta, reload)));
+  screen.querySelectorAll('[data-editprod]').forEach((el) => (el.onclick = () => adminEditProduct(prodById(el.dataset.editprod), meta, reload)));
+  screen.querySelectorAll('[data-delprod]').forEach((el) => (el.onclick = () => adminDeleteProduct(prodById(el.dataset.delprod), reload)));
+  screen.querySelectorAll('[data-price]').forEach((el) => (el.onclick = () => adminEditPrice(prodById(el.dataset.price), reload)));
+}
+
+function fieldOptions(meta) {
+  return meta.fields.map((f) => ({ value: f.key, label: f.label }));
+}
+
+function adminAddGame(meta, reload) {
+  showForm(
+    'Yangi kategoriya',
+    [
+      { name: 'name', label: 'Nomi', max: 64, placeholder: 'Masalan: Mobile Legends' },
+      { name: 'emoji', label: 'Emoji', max: 16, value: '🎮', placeholder: '🎮' },
+      { name: 'description', label: 'Tavsif (ixtiyoriy)', type: 'textarea', max: 500 },
+      { name: 'requiredField', label: 'Mijozdan so‘raladigan maʼlumot', type: 'select', options: fieldOptions(meta), value: 'game_id' },
+    ],
+    async (v) => {
+      if (!v.name || !v.emoji) return fail('Nom va emoji kerak.') ?? false;
+      await api('/admin/games', { method: 'POST', json: { name: v.name, emoji: v.emoji, description: v.description, requiredField: v.requiredField } });
+      toast('✅ Kategoriya qo‘shildi.');
+      reload();
+    },
   );
 }
 
-function adminEditPrice(id, current, name) {
-  const ask = (value) => {
-    const newPrice = parseInt(String(value).replace(/\D/g, ''), 10);
-    if (!Number.isInteger(newPrice) || newPrice < 1) return fail('Narx noto‘g‘ri.');
-    if (newPrice === current) return;
-    api(`/admin/products/${id}/price`, { method: 'POST', json: { expectedPrice: current, newPrice } })
-      .then(() => {
-        toast('✅ Narx yangilandi.');
-        render();
-      })
-      .catch(adminError);
-  };
-  const prompt = `«${name}» uchun yangi narx (so‘m). Joriy: ${current}`;
-  if (tg?.showPopup) {
-    // Telegram has no text-input popup; fall back to the browser prompt.
-    const value = window.prompt(prompt, String(current));
-    if (value !== null) ask(value);
-  } else {
-    const value = window.prompt(prompt, String(current));
-    if (value !== null) ask(value);
-  }
+function adminEditGame(game, meta, reload) {
+  if (!game) return;
+  showForm(
+    'Kategoriya',
+    [
+      { name: 'name', label: 'Nomi', max: 64, value: game.name },
+      { name: 'emoji', label: 'Emoji', max: 16, value: game.emoji },
+      { name: 'description', label: 'Tavsif', type: 'textarea', max: 500, value: game.description },
+      { name: 'requiredField', label: 'Mijozdan so‘raladigan maʼlumot', type: 'select', options: fieldOptions(meta), value: game.defaultRequiredFields?.[0] || 'game_id' },
+      { name: 'isActive', label: 'Faol (do‘konda ko‘rinadi)', type: 'checkbox', value: game.isActive },
+    ],
+    async (v) => {
+      if (!v.name || !v.emoji) return fail('Nom va emoji kerak.') ?? false;
+      await api(`/admin/games/${game.id}`, {
+        method: 'POST',
+        json: { name: v.name, emoji: v.emoji, description: v.description, defaultRequiredFields: [v.requiredField], isActive: v.isActive },
+      });
+      toast('✅ Saqlandi.');
+      reload();
+    },
+  );
+}
+
+function adminDeleteGame(game, reload) {
+  if (!game) return;
+  confirmAction(`«${game.name}» kategoriyasi va uning barcha mahsulotlari do‘kondan o‘chiriladi. Davom etasizmi?`, async () => {
+    try {
+      await api(`/admin/games/${game.id}`, { method: 'DELETE' });
+      toast('🗑 Kategoriya o‘chirildi.');
+      reload();
+    } catch (error) {
+      adminError(error);
+    }
+  });
+}
+
+function adminAddProduct(game, meta, reload) {
+  if (!game) return;
+  showForm(
+    `Yangi mahsulot — ${game.name}`,
+    [
+      { name: 'name', label: 'Nomi', max: 64, placeholder: 'Masalan: 800 Robux' },
+      { name: 'amount', label: 'Miqdor', max: 32, placeholder: 'Masalan: 800' },
+      { name: 'price', label: 'Narx (so‘m)', inputmode: 'numeric', max: 12, placeholder: '59000' },
+      { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: 'currency' },
+    ],
+    async (v) => {
+      const price = parseInt(String(v.price).replace(/\D/g, ''), 10);
+      if (!v.name || !v.amount) return fail('Nom va miqdor kerak.') ?? false;
+      if (!Number.isInteger(price) || price < 1) return fail('Narx noto‘g‘ri.') ?? false;
+      await api('/admin/products', { method: 'POST', json: { gameId: game.id, name: v.name, amount: v.amount, price, productType: v.productType } });
+      toast('✅ Mahsulot qo‘shildi.');
+      reload();
+    },
+  );
+}
+
+function adminEditProduct(product, meta, reload) {
+  if (!product) return;
+  showForm(
+    'Mahsulot',
+    [
+      { name: 'name', label: 'Nomi', max: 64, value: product.name },
+      { name: 'amount', label: 'Miqdor', max: 32, value: product.amount },
+      { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: product.productType },
+      { name: 'isActive', label: 'Faol (do‘konda ko‘rinadi)', type: 'checkbox', value: product.isActive },
+    ],
+    async (v) => {
+      if (!v.name || !v.amount) return fail('Nom va miqdor kerak.') ?? false;
+      await api(`/admin/products/${product.id}`, { method: 'POST', json: { name: v.name, amount: v.amount, productType: v.productType, isActive: v.isActive } });
+      toast('✅ Saqlandi.');
+      reload();
+    },
+  );
+}
+
+function adminDeleteProduct(product, reload) {
+  if (!product) return;
+  confirmAction(`«${product.name}» mahsuloti o‘chirilsinmi?`, async () => {
+    try {
+      await api(`/admin/products/${product.id}`, { method: 'DELETE' });
+      toast('🗑 Mahsulot o‘chirildi.');
+      reload();
+    } catch (error) {
+      adminError(error);
+    }
+  });
+}
+
+function adminEditPrice(product, reload) {
+  if (!product) return;
+  showForm(
+    `Narx — ${product.name}`,
+    [{ name: 'price', label: 'Yangi narx (so‘m)', inputmode: 'numeric', max: 12, value: String(product.price) }],
+    async (v) => {
+      const newPrice = parseInt(String(v.price).replace(/\D/g, ''), 10);
+      if (!Number.isInteger(newPrice) || newPrice < 1) return fail('Narx noto‘g‘ri.') ?? false;
+      if (newPrice === product.price) return;
+      await api(`/admin/products/${product.id}/price`, { method: 'POST', json: { expectedPrice: product.price, newPrice } });
+      toast('✅ Narx yangilandi.');
+      reload();
+    },
+  );
 }
 
 async function viewAdminCustomers(view) {

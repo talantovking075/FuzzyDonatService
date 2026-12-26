@@ -397,3 +397,42 @@ body {
 .img-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.88); display: grid; place-items: center; padding: 18px; }
 .img-overlay-inner { max-width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .img-overlay-inner img { max-width: 100%; max-height: 80vh; border-radius: 12px; }
+
+/* ---------- catalog management (admin CRUD) ---------- */
+.cat-block { margin: 14px 0 20px; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.cat-title { font-weight: 800; font-size: 16px; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.cat-emoji { font-size: 19px; }
+.cat-ops { display: flex; gap: 8px; flex: none; }
+.off-badge { font-size: 11px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--glass-border); border-radius: 8px; padding: 2px 7px; }
+.product-ops { display: flex; align-items: center; gap: 8px; flex: none; }
+.product.dim { opacity: 0.55; }
+.iconbtn {
+  width: 38px; height: 38px; display: grid; place-items: center; flex: none; cursor: pointer;
+  background: var(--surface); color: var(--text); border: 1px solid var(--glass-border); border-radius: 11px;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.iconbtn:active { transform: scale(0.94); }
+.iconbtn .ic { width: 18px; height: 18px; }
+.iconbtn.danger { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.3); }
+.btn.ghost.sm.addprod { width: 100%; justify-content: center; margin-top: 6px; }
+
+/* ---------- modal form ---------- */
+.form-overlay { position: fixed; inset: 0; z-index: 110; background: rgba(0, 0, 0, 0.78); display: grid; place-items: center; padding: 18px; overflow-y: auto; animation: fade 0.2s ease; }
+.form-card {
+  width: min(440px, 100%); background: var(--card-strong); border: 1px solid var(--glass-border); border-radius: 18px;
+  padding: 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); animation: rise 0.25s ease both; margin: auto;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.form-title { font-size: 17px; font-weight: 800; margin-bottom: 16px; }
+.fl { display: block; font-weight: 700; font-size: 13.5px; margin-bottom: 14px; color: var(--text); }
+.fl input[type='text'], .fl select, .fl textarea {
+  width: 100%; box-sizing: border-box; margin-top: 6px; padding: 12px 13px; border-radius: 12px; font-size: 15px; font-weight: 500; font-family: inherit;
+  background: var(--surface); color: var(--text); border: 1px solid var(--glass-border);
+}
+.fl textarea { resize: vertical; }
+.fl input:focus, .fl select:focus, .fl textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242, 180, 0, 0.14); }
+.fl.fl-row { display: flex; align-items: center; gap: 10px; }
+.fl.fl-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+.form-actions { display: flex; gap: 10px; margin-top: 4px; }
+.form-actions .btn { margin-top: 0; }
