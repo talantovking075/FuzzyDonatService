@@ -260,8 +260,17 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- sticky cart bar (sits above the tab bar) ---------- */
-.cartbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); width: min(648px, calc(100% - 24px)); z-index: 29; animation: rise 0.3s ease both; }
-.cartbar .btn { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+.cartbar {
+  position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 29;
+  padding: 10px 16px calc(10px); box-sizing: border-box;
+  background: linear-gradient(to top, rgba(13, 10, 16, 0.96) 55%, rgba(13, 10, 16, 0));
+  animation: rise 0.3s ease both; pointer-events: none;
+}
+.cartbar .btn { max-width: 648px; margin: 0 auto; pointer-events: auto; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+.cart-btn { justify-content: space-between; gap: 12px; padding-left: 18px; padding-right: 16px; }
+.cart-btn .cart-l { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cart-btn .cart-r { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
+.cart-btn .cart-r .ic { width: 1em; height: 1em; }
 
 /* ---------- bottom tab bar ---------- */
 .tabbar {

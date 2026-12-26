@@ -231,7 +231,10 @@ function render() {
 function cartBar() {
   const count = cartCount();
   if (count === 0) return '';
-  return `<div class="cartbar"><button class="btn gold" id="goCart">${icon('cart')} Savat (${count}) · ${money(cartTotal())}</button></div>`;
+  return `<div class="cartbar"><button class="btn gold cart-btn" id="goCart">
+      <span class="cart-l">${icon('cart')} Savat · ${count}</span>
+      <span class="cart-r">${money(cartTotal())} ${icon('arrow')}</span>
+    </button></div>`;
 }
 
 function bindCartBar() {
