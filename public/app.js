@@ -136,8 +136,20 @@ async function apiBlob(path) {
   return res.blob();
 }
 
-function loading() {
-  screen.innerHTML = '<div class="spinner"></div>';
+// A game-styled loader: a glowing gamepad in a spinning fire-colored ring, with an equalizer and animated dots.
+function gameLoader(text = 'Yuklanmoqda') {
+  return `
+    <div class="loader">
+      <div class="loader-badge">
+        <div class="loader-ring"></div>
+        <div class="loader-core">${icon('gamepad')}</div>
+      </div>
+      <div class="loader-bars"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="loader-text">${esc(text)}<span class="loader-dots"><i></i><i></i><i></i></span></div>
+    </div>`;
+}
+function loading(text) {
+  screen.innerHTML = gameLoader(text);
 }
 
 /* ---------- cart storage ---------- */
@@ -356,9 +368,9 @@ function productRow(product, gameSlug) {
       <div class="product-info">
         <div class="product-name">${esc(product.name)}</div>
         <div class="product-meta">${esc(product.productTypeLabel)} · ${esc(product.amount)}</div>
+        <div class="product-price">${money(product.price)}</div>
       </div>
       <div class="product-right">
-        <div class="product-price">${money(product.price)}</div>
         ${controls}
       </div>
     </div>`;

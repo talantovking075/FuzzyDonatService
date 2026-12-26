@@ -162,9 +162,10 @@ body {
   border: 1px solid var(--glass-border);
 }
 .pthumb img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 3px; }
-.product-name { font-weight: 700; font-size: 15px; line-height: 1.25; }
-.product-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.product-name { font-weight: 700; font-size: 15px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.product-meta { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-price { font-weight: 800; font-size: 14.5px; color: var(--gold); white-space: nowrap; }
+.product-info .product-price { margin-top: 5px; }
 
 .qty { display: flex; align-items: center; gap: 10px; }
 .qty button {
@@ -258,6 +259,32 @@ body {
 
 .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--red); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 64px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- game-styled loader ---------- */
+.loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 72px 0; animation: fade 0.3s ease; }
+.loader-badge { position: relative; width: 84px; height: 84px; }
+.loader-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(242, 180, 0, 0) 0%, var(--gold) 35%, var(--red) 70%, rgba(224, 32, 44, 0) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  animation: spin 0.9s linear infinite; filter: drop-shadow(0 0 10px rgba(242, 180, 0, 0.45));
+}
+.loader-core { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gold-soft); animation: corepulse 1.3s ease-in-out infinite; }
+.loader-core .ic { width: 34px; height: 34px; filter: drop-shadow(0 0 6px rgba(242, 180, 0, 0.6)); }
+.loader-bars { display: flex; align-items: flex-end; gap: 5px; height: 24px; }
+.loader-bars span { width: 5px; height: 100%; border-radius: 3px; background: linear-gradient(to top, var(--red), var(--gold)); transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
+.loader-bars span:nth-child(2) { animation-delay: 0.12s; }
+.loader-bars span:nth-child(3) { animation-delay: 0.24s; }
+.loader-bars span:nth-child(4) { animation-delay: 0.36s; }
+.loader-bars span:nth-child(5) { animation-delay: 0.48s; }
+.loader-text { color: var(--muted); font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; }
+.loader-dots i { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); margin-left: 3px; animation: ldot 1s infinite; }
+.loader-dots i:nth-child(2) { animation-delay: 0.15s; }
+.loader-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes corepulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes ldot { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 
 /* ---------- sticky cart bar (sits above the tab bar) ---------- */
 .cartbar {
