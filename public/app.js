@@ -37,6 +37,8 @@ const ICON_PATHS = {
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  chevronUp: '<path d="m18 15-6-6-6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
@@ -1209,13 +1211,16 @@ async function viewAdminProducts() {
   const meta = data.meta;
   const reload = () => viewAdminProducts();
   const off = (active) => (active ? '' : ' <span class="off-badge">yashirin</span>');
+  const total = data.games.length;
   const games = data.games
     .map(
-      (g) => `
+      (g, i) => `
       <div class="cat-block">
         <div class="cat-head">
           <div class="cat-title"><span class="cat-emoji">${esc(g.emoji || '')}</span>${esc(g.name)}${off(g.isActive)}</div>
           <div class="cat-ops">
+            <button class="iconbtn" data-moveup="${i}"${i === 0 ? ' disabled' : ''}>${icon('chevronUp')}</button>
+            <button class="iconbtn" data-movedown="${i}"${i === total - 1 ? ' disabled' : ''}>${icon('chevronDown')}</button>
             <button class="iconbtn" data-editgame="${g.id}">${icon('edit')}</button>
             <button class="iconbtn danger" data-delgame="${g.id}">${icon('x')}</button>
           </div>
@@ -1248,6 +1253,8 @@ async function viewAdminProducts() {
   const gameById = (id) => data.games.find((g) => g.id === id);
   const prodById = (id) => data.games.flatMap((g) => g.products).find((p) => p.id === id);
   document.getElementById('addGame').onclick = () => adminAddGame(meta, reload);
+  screen.querySelectorAll('[data-moveup]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.moveup), -1, reload)));
+  screen.querySelectorAll('[data-movedown]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.movedown), 1, reload)));
   screen.querySelectorAll('[data-editgame]').forEach((el) => (el.onclick = () => adminEditGame(gameById(el.dataset.editgame), meta, reload)));
   screen.querySelectorAll('[data-delgame]').forEach((el) => (el.onclick = () => adminDeleteGame(gameById(el.dataset.delgame), reload)));
   screen.querySelectorAll('[data-addprod]').forEach((el) => (el.onclick = () => adminAddProduct(gameById(el.dataset.addprod), meta, reload)));
@@ -1258,6 +1265,20 @@ async function viewAdminProducts() {
 
 function fieldOptions(meta) {
   return meta.fields.map((f) => ({ value: f.key, label: f.label }));
+}
+
+// Moves a category up (dir -1) or down (dir +1) and saves the whole new order atomically.
+async function adminMoveGame(games, index, dir, reload) {
+  const j = index + dir;
+  if (j < 0 || j >= games.length) return;
+  const ids = games.map((g) => g.id);
+  [ids[index], ids[j]] = [ids[j], ids[index]];
+  try {
+    await api('/admin/games/reorder', { method: 'POST', json: { ids } });
+    reload();
+  } catch (error) {
+    adminError(error);
+  }
 }
 
 function adminAddGame(meta, reload) {

@@ -72,6 +72,23 @@ export async function updateGame(id, field, value, adminId) {
   });
 }
 
+/** Reorders every category at once: the given ids must be exactly the active categories, in the new order. */
+export async function reorderGames(ids, adminId) {
+  const games = await listAllGames();
+  const known = new Set(games.map((game) => game.id));
+  const ordered = [...new Set(ids)].filter((id) => known.has(id));
+  if (ordered.length !== games.length) throw new AppError('Tartib ro‘yxati noto‘g‘ri.');
+  return withTransaction(async (session) => {
+    for (let i = 0; i < ordered.length; i += 1) {
+      await Game.updateOne({ _id: ordered[i], deletedAt: null }, { $set: { sortOrder: i } }, { session });
+    }
+    await logAdminAction(
+      { adminId, action: 'game.reorder', targetType: 'Game', targetId: ordered[0], targetLabel: 'Katalog tartibi', newValue: { count: ordered.length } },
+      session,
+    );
+  });
+}
+
 /** Soft deletion: the category and its products disappear from the shop, existing orders stay intact. */
 export async function deleteGame(id, adminId) {
   return withTransaction(async (session) => {

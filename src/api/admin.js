@@ -8,7 +8,7 @@ import {
   listOrders,
   rejectPayment,
 } from '../services/order.service.js';
-import { createGame, deleteGame, listAllGames, updateGame } from '../services/game.service.js';
+import { createGame, deleteGame, listAllGames, reorderGames, updateGame } from '../services/game.service.js';
 import { changePrice, createProduct, deleteProduct, listAllProducts, updateProduct } from '../services/product.service.js';
 import { getStatistics } from '../services/statistics.service.js';
 import { countBanned, getCustomer, listCustomers, setBanned } from '../services/user.service.js';
@@ -348,6 +348,18 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       if (!FIELD_KEYS.has(requiredField)) throw new AppError('Mijoz maydoni noto‘g‘ri.');
       const game = await createGame({ name, emoji, description, requiredField }, adminId);
       res.json({ game: serializeAdminGame(game) });
+    }),
+  );
+
+  // Reorder categories. The body carries every category id in the new order. Registered before /games/:id.
+  router.post(
+    '/games/reorder',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const ids = [].concat(req.body?.ids ?? []).map((id) => requireId(id));
+      await reorderGames(ids, adminId);
+      res.json({ ok: true });
     }),
   );
 

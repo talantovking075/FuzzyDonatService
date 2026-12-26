@@ -413,6 +413,7 @@ body {
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); transition: transform 0.12s ease, border-color 0.12s ease;
 }
 .iconbtn:active { transform: scale(0.94); }
+.iconbtn:disabled { opacity: 0.3; cursor: default; }
 .iconbtn .ic { width: 18px; height: 18px; }
 .iconbtn.danger { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.3); }
 .btn.ghost.sm.addprod { width: 100%; justify-content: center; margin-top: 6px; }

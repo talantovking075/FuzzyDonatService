@@ -170,6 +170,22 @@ if (!skip) {
     assert.equal((await asCustomer('/api/catalog')).data.games.some((g) => g.id === gameId), false);
   });
 
+  test('the admin reorders categories', async () => {
+    const before = (await asAdmin('/api/admin/products')).data.games.map((g) => g.id);
+    assert.ok(before.length >= 2);
+    const reordered = [before[before.length - 1], ...before.slice(0, before.length - 1)];
+
+    const blocked = await asCustomer('/api/admin/games/reorder', { method: 'POST', body: { ids: reordered } });
+    assert.equal(blocked.status, 400, 'a non-admin cannot reorder');
+
+    const res = await asAdmin('/api/admin/games/reorder', { method: 'POST', body: { ids: reordered } });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+
+    const after = (await asAdmin('/api/admin/products')).data.games.map((g) => g.id);
+    assert.deepEqual(after, reordered, 'the management list follows the new order');
+    assert.equal((await asCustomer('/api/catalog')).data.games[0].id, reordered[0], 'the shop reflects it');
+  });
+
   test('the admin lists, bans and unbans a customer', async () => {
     const list = await asAdmin('/api/admin/customers?page=1');
     assert.equal(list.status, 200);
