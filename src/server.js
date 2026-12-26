@@ -26,7 +26,7 @@ let pollingDone;
  * The HTTP server: the health check (a new deployment is healthy even while it waits for the old one to stop
  * polling), the Mini App's signed API, and the Mini App's static files. The bot keeps working with or without it.
  */
-function startWebServer(port, { bot, notifier, secrets }, env) {
+function startWebServer(port, { bot, notifier, secrets, broadcaster }, env) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (req, res) => {
@@ -38,7 +38,7 @@ function startWebServer(port, { bot, notifier, secrets }, env) {
       uptime: Math.round(process.uptime()),
     });
   });
-  app.use('/api', createApiRouter({ env, telegram: bot.telegram, notifier, secrets }));
+  app.use('/api', createApiRouter({ env, telegram: bot.telegram, notifier, secrets, broadcaster }));
   // The Mini App front-end. index.html is served at "/" so WEBAPP_URL can point at the domain root.
   // No caching: the files are tiny and Telegram's in-app browser must always get the latest version.
   app.use(express.static(PUBLIC_DIR, { index: 'index.html', etag: true, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));

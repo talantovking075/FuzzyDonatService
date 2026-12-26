@@ -101,6 +101,21 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
       await logAdminAction({ adminId, action: 'order.secret_view', targetType: 'Order', targetId: orderId, targetLabel: order.orderNumber, newValue: label });
     },
 
+    /**
+     * Returns the value to the admin panel (Mini App) over HTTPS, instead of a self-deleting chat message.
+     * Same checks as reveal: the order must be in work and still hold the value. The view is logged; the value is not.
+     */
+    async peek(orderId, key) {
+      const order = await getOrderInWork(orderId, key);
+      const entry = order.secrets.find((item) => item.key === key);
+      const value = hasSecret(order, key) ? box.open(entry.data, contextOf(orderId, key)) : null;
+      if (value === null) throw new AppError('Ma’lumot yo‘q yoki muddati tugagan. Mijozdan qayta so‘rang.');
+      const { label, ttlMs, automatic } = SECRET_FIELDS[key];
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - (entry.expiresAt - ttlMs)) / 60_000));
+      await logAdminAction({ adminId, action: 'order.secret_view', targetType: 'Order', targetId: orderId, targetLabel: order.orderNumber, newValue: label });
+      return { key, label, value, ageMinutes, automatic: Boolean(automatic) };
+    },
+
     /** Asks the customer for a (new) value. The current one is only forgotten if the customer was reached. */
     async request(orderId, key) {
       const order = await getOrderInWork(orderId, key);

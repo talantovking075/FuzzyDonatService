@@ -1,11 +1,24 @@
 import {
   CURRENCY,
   ORDER_STATUS_LABEL,
+  ORDER_TRANSITIONS,
   PAYMENT_STATUS_LABEL,
   PRODUCT_TYPE_LABEL,
 } from '../config/constants.js';
 import { CUSTOMER_FIELDS } from '../config/customerFields.js';
-import { isApprovalOpen, missingSecret, requestedSecrets, SECRET_FIELDS } from '../config/secretFields.js';
+import {
+  canAskApproval,
+  canAskTelegram,
+  hasSecret,
+  isApprovalOpen,
+  isInWork,
+  missingSecret,
+  requestedSecrets,
+  ROBLOX_CODES,
+  SECRET_FIELDS,
+  secretKeysOf,
+  TELEGRAM_CODES,
+} from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
 
 /** Field metadata the Mini App needs to render an input. No parsing rules or secrets leave the server. */
@@ -97,4 +110,94 @@ export const serializeOrder = (order) => ({
   pendingLoginStep: pendingLoginStep(order),
   loginStep: loginStep(order),
   createdAt: order.createdAt,
+});
+
+// --- Admin panel serialization. Only reached after the admin-only gate; mirrors the bot's admin keyboard. ---
+
+const STATUS_ACTION = { confirmed: 'Tasdiqlash', processing: 'Bajarishni boshlash', completed: 'Bajarildi', cancelled: 'Bekor qilish' };
+
+/** The status buttons the bot would show, with whether each is final (needs a confirm) and its label. */
+const adminTransitions = (order) => {
+  const inReview = order.status === 'pending' && order.paymentStatus === 'review';
+  return ORDER_TRANSITIONS[order.status]
+    .filter((next) => next !== 'confirmed' || !isUnpaid(order))
+    .map((next) => ({
+      status: next,
+      label: inReview && next === 'confirmed' ? 'Pul tushdi, tasdiqlash' : STATUS_ACTION[next],
+      final: ORDER_TRANSITIONS[next].length === 0,
+    }));
+};
+
+/** Everything the admin UI needs to render the same actions as the bot's adminOrderRows. */
+const adminActions = (order) => {
+  const requested = requestedSecrets(order);
+  const secretRow = (key) => ({ key, label: SECRET_FIELDS[key].label, has: hasSecret(order, key), requested: requested.includes(key) });
+  return {
+    transitions: adminTransitions(order),
+    canConfirmManual: isUnpaid(order),
+    inReview: order.status === 'pending' && order.paymentStatus === 'review',
+    hasReceipt: Boolean(order.paymentProof?.fileId),
+    inWork: isInWork(order),
+    // The non-Roblox secrets shown directly on the order (Roblox codes have their own menu).
+    secrets: secretKeysOf(order)
+      .filter((key) => !SECRET_FIELDS[key].group || hasSecret(order, key))
+      .map(secretRow),
+    canAskApproval: canAskApproval(order),
+    canAskTelegram: canAskTelegram(order),
+    telegramRequested: requested.some((key) => TELEGRAM_CODES.includes(key)),
+    robloxCodes: ROBLOX_CODES.map((key) => ({ key, choice: SECRET_FIELDS[key].choice, label: SECRET_FIELDS[key].label, has: hasSecret(order, key), requested: requested.includes(key) })),
+    approval: order.loginApproval
+      ? { requested: true, answer: order.loginApproval.answer ?? null, open: isApprovalOpen(order) }
+      : { requested: false, answer: null, open: false },
+    experience: order.experienceCheck
+      ? { requested: true, answered: Boolean(order.experienceCheck.answeredAt), selected: order.experienceCheck.selected ?? [] }
+      : { requested: false, answered: false, selected: [] },
+  };
+};
+
+const adminCustomer = (userId) =>
+  userId && typeof userId === 'object' && userId._id
+    ? { id: String(userId._id), telegramId: userId.telegramId, username: userId.username ?? null, firstName: userId.firstName ?? null, banned: Boolean(userId.bannedAt) }
+    : null;
+
+export const serializeAdminOrder = (order) => ({
+  ...serializeOrder(order),
+  customer: adminCustomer(order.userId),
+  actions: adminActions(order),
+});
+
+/** Compact row for the admin order list. */
+export const serializeAdminOrderRow = (order) => ({
+  id: order.id,
+  orderNumber: order.orderNumber,
+  title: order.productNameSnapshot,
+  status: order.status,
+  statusLabel: ORDER_STATUS_LABEL[order.status] ?? order.status,
+  paymentStatusLabel: PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus,
+  total: order.priceSnapshot,
+  currency: order.currency,
+  pendingLoginStep: pendingLoginStep(order),
+  createdAt: order.createdAt,
+});
+
+export const serializeAdminProduct = (product) => ({
+  id: product.id,
+  name: product.name,
+  amount: product.amount,
+  price: product.price,
+  currency: product.currency ?? CURRENCY,
+  productType: product.productType,
+  productTypeLabel: PRODUCT_TYPE_LABEL[product.productType] ?? product.productType,
+  priceVerified: Boolean(product.priceVerified),
+});
+
+export const serializeAdminCustomer = (user, summary) => ({
+  id: String(user._id ?? user.id),
+  telegramId: user.telegramId,
+  username: user.username ?? null,
+  firstName: user.firstName ?? null,
+  banned: Boolean(user.bannedAt),
+  blocked: Boolean(user.isBlocked),
+  createdAt: user.createdAt,
+  ...(summary ? { summary } : {}),
 });

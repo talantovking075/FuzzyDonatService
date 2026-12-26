@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import { ADMIN_ID, TOKEN, freshDatabase, seedDatabase, skip, startFakeTelegram, startServer, waitFor } from './helpers.js';
+
+function signInitData(user, token = TOKEN) {
+  const params = new URLSearchParams();
+  params.set('auth_date', String(Math.floor(Date.now() / 1000)));
+  params.set('query_id', 'AAE');
+  params.set('user', JSON.stringify(user));
+  const dcs = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(token).digest();
+  params.set('hash', createHmac('sha256', secret).update(dcs).digest('hex'));
+  return params.toString();
+}
+
+if (!skip) {
+  let telegram, database, server, db, admin, customer;
+  const base = () => `http://127.0.0.1:${server.port}`;
+  const keyOf = () => Math.random().toString(16).slice(2).padEnd(16, '0').slice(0, 24);
+
+  const call = async (initData, path, { method = 'GET', body, raw, rawType } = {}) => {
+    const headers = { 'x-telegram-init-data': initData };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (rawType) headers['content-type'] = rawType;
+    const res = await fetch(`${base()}${path}`, { method, headers, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  };
+  const asAdmin = (path, opts) => call(admin, path, opts);
+  const asCustomer = (path, opts) => call(customer, path, opts);
+
+  // Places a Roblox order (needs login data) as the customer and returns its id + number.
+  const placeRoblox = async () => {
+    const catalog = await asCustomer('/api/catalog');
+    const rbx = catalog.data.games.find((g) => g.slug === 'roblox').products[0];
+    const create = await call(customer, '/api/orders', { method: 'POST', body: { items: [{ productId: rbx.id, quantity: 1, price: rbx.price }], answers: { roblox_username: 'Builder_2026' }, idempotencyKey: keyOf() } });
+    assert.equal(create.status, 200, JSON.stringify(create.data));
+    return create.data.order;
+  };
+
+  before(async () => {
+    telegram = await startFakeTelegram();
+    database = await freshDatabase('admin-miniapp');
+    db = database.db;
+    await seedDatabase(database.uri);
+    server = await startServer({ telegram, uri: database.uri, env: { PAYMENT_DETAILS: '8600123412341234|FUZZY PAY' } });
+    await server.ready();
+    admin = signInitData({ id: ADMIN_ID, first_name: 'Admin', username: 'admin' });
+    customer = signInitData({ id: 7001, first_name: 'Mini', username: 'mini_user' });
+  });
+  after(async () => {
+    assert.equal(await server.stop(), 0, server.output());
+    assert.doesNotMatch(server.output(), / ERROR /, server.output());
+    assert.deepEqual(telegram.problems, []);
+    telegram.close();
+    await database.close();
+  });
+
+  test('the admin panel is closed to non-admins', async () => {
+    for (const path of ['/api/admin/stats', '/api/admin/orders', '/api/admin/products', '/api/admin/customers']) {
+      const res = await asCustomer(path);
+      assert.equal(res.status, 400, `${path} must be refused`);
+    }
+    const write = await asCustomer('/api/admin/broadcast', { method: 'POST', body: { text: 'hi', idempotencyKey: keyOf() } });
+    assert.equal(write.status, 400);
+  });
+
+  test('the admin sees statistics and the order list', async () => {
+    const order = await placeRoblox();
+    const stats = await asAdmin('/api/admin/stats');
+    assert.equal(stats.status, 200, JSON.stringify(stats.data));
+    assert.ok(Number.isInteger(stats.data.stats.total));
+    assert.ok(stats.data.stats.total >= 1);
+
+    const list = await asAdmin('/api/admin/orders?status=all&page=1');
+    assert.equal(list.status, 200);
+    assert.ok(list.data.orders.some((o) => o.id === order.id), 'the new order is listed');
+
+    const detail = await asAdmin(`/api/admin/orders/${order.id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.data.order.id, order.id);
+    assert.ok(detail.data.order.actions, 'actions are serialized');
+    assert.ok(detail.data.order.customer, 'the customer is included for the admin');
+  });
+
+  test('the admin confirms an order, requests a code, and reveals the values', async () => {
+    const order = await placeRoblox();
+    // The customer sets the automatic Roblox password before payment.
+    const pass = await call(customer, `/api/orders/${order.id}/secret`, { method: 'POST', body: { key: 'roblox_password', value: 'my-strong-pass' } });
+    assert.equal(pass.status, 200, JSON.stringify(pass.data));
+
+    // The admin starts work on the unpaid order.
+    const confirm = await asAdmin(`/api/admin/orders/${order.id}/confirm-manual`, { method: 'POST' });
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.data));
+    assert.equal(confirm.data.order.status, 'confirmed');
+
+    // The admin asks for the email code; the customer sends it; the admin reads it back.
+    const ask = await asAdmin(`/api/admin/orders/${order.id}/request-secret`, { method: 'POST', body: { key: 'roblox_code' } });
+    assert.equal(ask.status, 200, JSON.stringify(ask.data));
+    const sendCode = await call(customer, `/api/orders/${order.id}/secret`, { method: 'POST', body: { key: 'roblox_code', value: '123456' } });
+    assert.equal(sendCode.status, 200, JSON.stringify(sendCode.data));
+
+    const code = await asAdmin(`/api/admin/orders/${order.id}/secret/roblox_code`);
+    assert.equal(code.status, 200, JSON.stringify(code.data));
+    assert.equal(code.data.value, '123456');
+    const password = await asAdmin(`/api/admin/orders/${order.id}/secret/roblox_password`);
+    assert.equal(password.status, 200);
+    assert.equal(password.data.value, 'my-strong-pass');
+
+    // A non-admin can never read a secret.
+    const stolen = await asCustomer(`/api/admin/orders/${order.id}/secret/roblox_code`);
+    assert.equal(stolen.status, 400);
+  });
+
+  test('the admin changes a product price', async () => {
+    const products = await asAdmin('/api/admin/products');
+    assert.equal(products.status, 200);
+    const product = products.data.games[0].products[0];
+    const newPrice = product.price + 1000;
+
+    const stale = await asAdmin(`/api/admin/products/${product.id}/price`, { method: 'POST', body: { expectedPrice: product.price + 7, newPrice } });
+    assert.equal(stale.status, 400, 'a wrong current price is refused');
+
+    const ok = await asAdmin(`/api/admin/products/${product.id}/price`, { method: 'POST', body: { expectedPrice: product.price, newPrice } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    assert.equal(ok.data.product.price, newPrice);
+  });
+
+  test('the admin lists, bans and unbans a customer', async () => {
+    const list = await asAdmin('/api/admin/customers?page=1');
+    assert.equal(list.status, 200);
+    const target = list.data.customers.find((c) => c.telegramId === 7001);
+    assert.ok(target, 'the customer is listed');
+
+    const ban = await asAdmin(`/api/admin/customers/${target.id}/ban`, { method: 'POST', body: { banned: true } });
+    assert.equal(ban.status, 200);
+    assert.equal(ban.data.customer.banned, true);
+
+    const unban = await asAdmin(`/api/admin/customers/${target.id}/ban`, { method: 'POST', body: { banned: false } });
+    assert.equal(unban.status, 200);
+    assert.equal(unban.data.customer.banned, false);
+  });
+
+  test('the admin starts a broadcast to all customers', async () => {
+    const info = await asAdmin('/api/admin/broadcast');
+    assert.equal(info.status, 200);
+    assert.ok(info.data.recipients >= 1);
+
+    const before = telegram.calls.length;
+    const sent = await asAdmin('/api/admin/broadcast', { method: 'POST', body: { text: 'Aksiya boshlandi!', idempotencyKey: keyOf() } });
+    assert.equal(sent.status, 200, JSON.stringify(sent.data));
+    assert.equal(sent.data.started, true);
+    // The customer's copy is delivered in the background.
+    await waitFor(
+      () => telegram.calls.slice(before).some((c) => c.method === 'copyMessage' && c.chat_id === 7001),
+      'the broadcast copy to the customer',
+    );
+  });
+}

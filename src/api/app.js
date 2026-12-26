@@ -18,6 +18,7 @@ import { registerUser } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
 import { verifyInitData } from '../utils/initData.js';
 import { logger } from '../utils/logger.js';
+import { createAdminRouter } from './admin.js';
 import { fieldMeta, serializeGame, serializeOrder } from './serialize.js';
 
 /** Every active product of a category, following the catalog's own pagination. */
@@ -58,7 +59,7 @@ function createLimiter() {
  * recomputes the signature here and is never sent to the browser. All amounts and answers are re-checked
  * against the database, exactly like the bot's own order flow.
  */
-export function createApiRouter({ env, telegram, notifier, secrets }) {
+export function createApiRouter({ env, telegram, notifier, secrets, broadcaster }) {
   const router = express.Router();
   const rateLimit = createLimiter();
   const route = (handler) => (req, res, next) => {
@@ -86,6 +87,9 @@ export function createApiRouter({ env, telegram, notifier, secrets }) {
       next();
     }),
   );
+
+  // The admin panel: only reachable by the configured admin; the gate lives inside the admin router.
+  if (broadcaster) router.use('/admin', createAdminRouter({ env, route, limit: rateLimit, telegram, notifier, secrets, broadcaster }));
 
   const write = (req) => {
     if (!rateLimit(`w:${req.tgUser.id}`, 20, 60_000)) throw new AppError('Juda tez-tez buyurtma qilyapsiz. Biroz kuting.');

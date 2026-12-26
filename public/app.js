@@ -16,6 +16,46 @@ const state = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => `${Number(n).toLocaleString('ru-RU')} so‘m`;
 
+// Inline SVG icons (Lucide-style, single stroke) so the UI reads as a product, not a chat full of emoji.
+const ICON_PATHS = {
+  cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  minus: '<path d="M5 12h14"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  gamepad: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
+};
+function icon(name, cls = '') {
+  const p = ICON_PATHS[name];
+  if (!p) return '';
+  return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+const isAdmin = () => Boolean(state.config && state.config.user && state.config.user.telegramId === state.config.admin);
+
 // Game logos bundled with the app (by slug). Falls back to a DB imageUrl, then the emoji.
 const LOGOS = {
   'brawl-stars': 'logos/brawl-stars.png',
@@ -162,7 +202,11 @@ function root(view) {
   render();
 }
 
-const ROOT_TAB = { catalog: 'shop', game: 'shop', cart: 'shop', checkout: 'shop', payment: 'shop', orders: 'orders', order: 'orders', profile: 'profile' };
+const ROOT_TAB = {
+  catalog: 'shop', game: 'shop', cart: 'shop', checkout: 'shop', payment: 'shop',
+  orders: 'orders', order: 'orders', profile: 'profile',
+  adminHome: 'admin', adminOrders: 'admin', adminOrder: 'admin', adminProducts: 'admin', adminCustomers: 'admin', adminBroadcast: 'admin',
+};
 
 function updateTabbar(name) {
   const active = ROOT_TAB[name] || 'shop';
@@ -173,7 +217,12 @@ function render() {
   const view = state.stack[state.stack.length - 1];
   if (tg?.BackButton) state.stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   updateTabbar(view.name);
-  const views = { catalog: viewCatalog, game: viewGame, cart: viewCart, checkout: viewCheckout, payment: viewPayment, orders: viewOrders, order: viewOrder, profile: viewProfile };
+  const views = {
+    catalog: viewCatalog, game: viewGame, cart: viewCart, checkout: viewCheckout, payment: viewPayment,
+    orders: viewOrders, order: viewOrder, profile: viewProfile,
+    adminHome: viewAdminHome, adminOrders: viewAdminOrders, adminOrder: viewAdminOrder,
+    adminProducts: viewAdminProducts, adminCustomers: viewAdminCustomers, adminBroadcast: viewAdminBroadcast,
+  };
   (views[view.name] || viewCatalog)(view);
 }
 
@@ -182,7 +231,7 @@ function render() {
 function cartBar() {
   const count = cartCount();
   if (count === 0) return '';
-  return `<div class="cartbar"><button class="btn gold" id="goCart">🧺 Savat (${count}) · ${money(cartTotal())}</button></div>`;
+  return `<div class="cartbar"><button class="btn gold" id="goCart">${icon('cart')} Savat (${count}) · ${money(cartTotal())}</button></div>`;
 }
 
 function bindCartBar() {
@@ -193,7 +242,7 @@ function bindCartBar() {
 function viewCatalog() {
   const games = state.catalog.games;
   if (games.length === 0) {
-    screen.innerHTML = '<div class="empty"><div class="big">🧺</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>';
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('bag', 'big-ic')}</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>`;
     return;
   }
   screen.innerHTML = `<div class="section-title">Populyar o‘yinlar</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
@@ -283,9 +332,9 @@ async function viewProfile() {
       <div class="stat"><div class="n">${data.summary.open}</div><div class="l">Jarayonda</div></div>
       <div class="stat"><div class="n">${data.summary.completed}</div><div class="l">Bajarilgan</div></div>
     </div>
-    <button class="btn secondary" id="toOrders">📦 Buyurtmalarim</button>
-    <button class="btn secondary" id="toShop">🛍 Xaridni boshlash</button>
-    <div class="notice info" style="margin-top:14px">🔒 Parol va kodlarni faqat bot ichida, so‘ralgan paytda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, bermang.</div>`;
+    <button class="btn secondary" id="toOrders">${icon('box')} Buyurtmalarim</button>
+    <button class="btn secondary" id="toShop">${icon('bag')} Xaridni boshlash</button>
+    <div class="notice info" style="margin-top:14px">${icon('lock')} Parol va kodlarni faqat bot ichida, so‘ralgan paytda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, bermang.</div>`;
   document.getElementById('toOrders').addEventListener('click', () => root({ name: 'orders' }));
   document.getElementById('toShop').addEventListener('click', () => root({ name: 'catalog' }));
 }
@@ -325,7 +374,7 @@ function changeQty(productId, delta) {
 function viewCart() {
   const entries = [...state.cart.values()];
   if (entries.length === 0) {
-    screen.innerHTML = '<div class="empty"><div class="big">🧺</div>Savat bo‘sh.<br />Mahsulot tanlab, qaytib keling.</div><button class="btn secondary" id="toCatalog">🛍 Katalogga o‘tish</button>';
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('cart', 'big-ic')}</div>Savat bo‘sh.<br />Mahsulot tanlab, qaytib keling.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Katalogga o‘tish</button>`;
     document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
     return;
   }
@@ -350,8 +399,8 @@ function viewCart() {
     <div class="section-title">Savat</div>
     ${rows}
     <div class="card"><div class="total"><span class="k">Jami</span><span class="v">${money(cartTotal())}</span></div></div>
-    <button class="btn" id="checkout">✅ Buyurtma berish</button>
-    <button class="btn ghost" id="addMore">+ Yana mahsulot qo‘shish</button>`;
+    <button class="btn" id="checkout">${icon('check')} Buyurtma berish</button>
+    <button class="btn ghost" id="addMore">${icon('plus')} Yana mahsulot qo‘shish</button>`;
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
   document.getElementById('addMore').addEventListener('click', () => root({ name: 'catalog' }));
@@ -386,10 +435,10 @@ function viewCheckout(view) {
 
   screen.innerHTML = `
     <div class="section-title">Ma’lumotlar</div>
-    <div class="notice info">🔒 Parol yoki maxfiy kodni bu yerga yozmang — ular kerak bo‘lsa bot ichida, shifrlangan holda so‘raladi.</div>
+    <div class="notice info">${icon('lock')} Parol yoki maxfiy kodni bu yerga yozmang — ular kerak bo‘lsa bot ichida, shifrlangan holda so‘raladi.</div>
     ${fields || '<div class="card">Qo‘shimcha ma’lumot talab qilinmaydi.</div>'}
     <div class="card"><div class="total"><span class="k">To‘lanadi</span><span class="v">${money(cartTotal())}</span></div></div>
-    <button class="btn" id="place">🛒 Buyurtmani tasdiqlash</button>`;
+    <button class="btn" id="place">${icon('cart')} Buyurtmani tasdiqlash</button>`;
 
   screen.querySelectorAll('input[data-key]').forEach((input) => input.addEventListener('input', () => (view.answers[input.dataset.key] = input.value)));
   screen.querySelectorAll('[data-fill]').forEach((chip) =>
@@ -436,19 +485,19 @@ function paymentBlock(order, details) {
       <div class="total"><span class="k">To‘lov summasi</span><span class="v">${money(order.total)}</span></div>
     </div>
     <div class="section-title">To‘lov ma’lumotlari</div>
-    ${details ? `<div class="pay-details" id="payDetails">${esc(details)}</div><button class="btn ghost" id="copyDetails">📋 Nusxa olish</button>` : '<div class="card">To‘lov ma’lumotlari hozircha yo‘q. Admin bilan bog‘laning.</div>'}
-    <div class="notice warn">1. Aynan <b>${money(order.total)}</b> o‘tkazing.<br />2. Chek rasmini (skrinshot) yoki PDF’ni pastdan yuklang.<br />🔒 Karta PIN, CVV yoki SMS-kodni hech kimga bermang.</div>
+    ${details ? `<div class="pay-details" id="payDetails">${esc(details)}</div><button class="btn ghost" id="copyDetails">${icon('copy')} Nusxa olish</button>` : '<div class="card">To‘lov ma’lumotlari hozircha yo‘q. Admin bilan bog‘laning.</div>'}
+    <div class="notice warn">1. Aynan <b>${money(order.total)}</b> o‘tkazing.<br />2. Chek rasmini (skrinshot) yoki PDF’ni pastdan yuklang.<br />${icon('lock')} Karta PIN, CVV yoki SMS-kodni hech kimga bermang.</div>
     <input type="file" id="receiptFile" class="file-input" accept="image/jpeg,image/png,image/webp,application/pdf" />
-    <button class="btn" id="uploadReceipt">📤 To‘lov chekini yuklash</button>`;
+    <button class="btn" id="uploadReceipt">${icon('upload')} To‘lov chekini yuklash</button>`;
 }
 
 function viewPayment(view) {
   const order = view.order;
   screen.innerHTML = `
     <div class="section-title">To‘lov</div>
-    <div class="notice info">✅ Buyurtma yaratildi. To‘lovni amalga oshirib, chekni yuklang.</div>
+    <div class="notice info">${icon('check')} Buyurtma yaratildi. To‘lovni amalga oshirib, chekni yuklang.</div>
     ${paymentBlock(order, view.paymentDetails)}
-    <button class="btn secondary" id="later">📦 Keyinroq — Buyurtmalarimga o‘tish</button>`;
+    <button class="btn secondary" id="later">${icon('box')} Keyinroq — Buyurtmalarimga o‘tish</button>`;
   wirePayment(view, order);
   document.getElementById('later').addEventListener('click', () => root({ name: 'orders' }));
 }
@@ -469,7 +518,7 @@ async function uploadReceipt(orderId, fileObj, btn) {
   if (!fileObj) return;
   if (fileObj.size === 0 || fileObj.size > 10 * 1024 * 1024) return fail('Fayl hajmi 10 MB dan oshmasligi kerak.');
   btn.disabled = true;
-  btn.textContent = '⏳ Yuklanmoqda...';
+  btn.innerHTML = `${icon('clock')} Yuklanmoqda...`;
   try {
     const buffer = await fileObj.arrayBuffer();
     const type = /pdf$/i.test(fileObj.type) ? 'application/pdf' : fileObj.type || 'image/jpeg';
@@ -479,7 +528,7 @@ async function uploadReceipt(orderId, fileObj, btn) {
   } catch (error) {
     fail(error.message);
     btn.disabled = false;
-    btn.textContent = '📤 To‘lov chekini yuklash';
+    btn.innerHTML = `${icon('upload')} To‘lov chekini yuklash`;
   }
 }
 
@@ -488,7 +537,7 @@ async function viewOrders() {
   try {
     const { orders } = await api('/orders?page=1');
     if (orders.length === 0) {
-      screen.innerHTML = '<div class="empty"><div class="big">📦</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">🛍 Xaridni boshlash</button>';
+      screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Xaridni boshlash</button>`;
       document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
       return;
     }
@@ -537,7 +586,7 @@ async function viewOrder(view) {
   let actions = '';
   if (step) actions += loginStepBlock(step);
   if (order.isUnpaid && !holdPayment) {
-    actions += paymentBlock(order, paymentDetails) + '<button class="btn danger" id="cancelOrder">❌ Buyurtmani bekor qilish</button>';
+    actions += paymentBlock(order, paymentDetails) + `<button class="btn danger" id="cancelOrder">${icon('x')} Buyurtmani bekor qilish</button>`;
   }
 
   screen.innerHTML = `
@@ -550,7 +599,7 @@ async function viewOrder(view) {
       <div class="total"><span class="k">Jami</span><span class="v">${money(order.total)}</span></div>
     </div>
     ${actions}
-    <button class="btn ghost" id="refresh">🔄 Holatni yangilash</button>`;
+    <button class="btn ghost" id="refresh">${icon('refresh')} Holatni yangilash</button>`;
 
   if (step) wireLoginStep(order, step);
   if (order.isUnpaid && !holdPayment) {
@@ -567,7 +616,7 @@ const EXPERIENCE_PROMPT = 'Rasmdagi o‘yinlardan oxirgi 7 kunda <b>o‘zingiz o
 /** Renders the current login step. Prompts come from the server (our own trusted text), so they keep their formatting. */
 function loginStepBlock(step) {
   if (step.type === 'secret') {
-    const intro = `<div class="notice warn">🔐 Yetkazish uchun oxirgi qadam. Ma’lumot shifrlab saqlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chiriladi.</div>`;
+    const intro = `<div class="notice warn">${icon('lock')} Yetkazish uchun oxirgi qadam. Ma’lumot shifrlab saqlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chiriladi.</div>`;
     const blocks = step.secrets
       .map((s) => {
         const isPass = /password/.test(s.key);
@@ -583,7 +632,7 @@ function loginStepBlock(step) {
               <p class="hint">${s.prompt}</p>
               ${input}
             </div>
-            <button class="btn gold" data-secret-save="${esc(s.key)}">✅ Yuborish</button>
+            <button class="btn gold" data-secret-save="${esc(s.key)}">${icon('send')} Yuborish</button>
             ${missing}
           </div>`;
       })
@@ -592,18 +641,18 @@ function loginStepBlock(step) {
   }
   if (step.type === 'approval') {
     return `
-      <div class="notice warn">🔐 Admin hozir Roblox akkauntingizga kiryapti. Telefoningizda <b>«Are you trying to log in?»</b> oynasi chiqsa, <b>Approve</b> bosing va bu yerda tasdiqlang.</div>
-      <button class="btn gold" id="approveYes">✅ «Approve»ni bosdim</button>
-      <button class="btn secondary" id="approveNo">❓ Bunday oyna chiqmadi</button>`;
+      <div class="notice warn">${icon('shield')} Admin hozir Roblox akkauntingizga kiryapti. Telefoningizda <b>«Are you trying to log in?»</b> oynasi chiqsa, <b>Approve</b> bosing va bu yerda tasdiqlang.</div>
+      <button class="btn gold" id="approveYes">${icon('check')} «Approve»ni bosdim</button>
+      <button class="btn secondary" id="approveNo">${icon('x')} Bunday oyna chiqmadi</button>`;
   }
   // experience
   const selected = step.selected ?? [];
   const cells = [1, 2, 3, 4, 5, 6]
-    .map((n) => `<button class="xp-cell ${selected.includes(n) ? 'on' : ''}" data-xp="${n}">${selected.includes(n) ? '✅ ' : ''}${n}</button>`)
+    .map((n) => `<button class="xp-cell ${selected.includes(n) ? 'on' : ''}" data-xp="${n}">${selected.includes(n) ? icon('check') + ' ' : ''}${n}</button>`)
     .join('');
   const confirm =
     selected.length === 3
-      ? `<button class="btn gold" id="xpConfirm">✅ Tasdiqlash</button>`
+      ? `<button class="btn gold" id="xpConfirm">${icon('check')} Tasdiqlash</button>`
       : `<div class="notice info">3 ta o‘yinni tanlang (${selected.length}/3).</div>`;
   return `
     <div class="notice info">${EXPERIENCE_PROMPT}</div>
@@ -715,6 +764,512 @@ function cancelOrder(order) {
   else run();
 }
 
+/* ---------- admin panel (admin ID only) ---------- */
+
+const ADMIN_STATUS_FILTERS = [
+  { key: 'all', label: 'Barchasi' },
+  { key: 'pending', label: 'Kutilmoqda' },
+  { key: 'confirmed', label: 'Tasdiqlangan' },
+  { key: 'processing', label: 'Bajarilmoqda' },
+  { key: 'completed', label: 'Bajarilgan' },
+  { key: 'cancelled', label: 'Bekor' },
+];
+
+function adminError(error, fallback) {
+  fail(error.message || fallback || 'Xatolik yuz berdi.');
+}
+
+function statCard(iconName, value, label) {
+  return `<div class="astat"><div class="astat-ic">${icon(iconName)}</div><div><div class="astat-n">${esc(value)}</div><div class="astat-l">${esc(label)}</div></div></div>`;
+}
+
+async function viewAdminHome() {
+  loading();
+  let data;
+  try {
+    data = await api('/admin/stats');
+  } catch (error) {
+    adminError(error);
+    screen.innerHTML = '<div class="empty">Statistikani yuklab bo‘lmadi.</div>';
+    return;
+  }
+  const s = data.stats;
+  screen.innerHTML = `
+    <div class="page-title">${icon('shield')} Admin panel</div>
+    <div class="astat-grid">
+      ${statCard('box', s.today, 'Bugun')}
+      ${statCard('chart', s.total, 'Jami buyurtma')}
+      ${statCard('users', s.customers, 'Mijozlar')}
+      ${statCard('wallet', money(s.completedPaidValue), 'Daromad')}
+    </div>
+    <div class="card">
+      <div class="row"><span class="k">${icon('clock')} Kutilmoqda</span><span class="v">${s.pending}</span></div>
+      <div class="row"><span class="k">${icon('check')} Tasdiqlangan</span><span class="v">${s.confirmed}</span></div>
+      <div class="row"><span class="k">${icon('refresh')} Bajarilmoqda</span><span class="v">${s.processing}</span></div>
+      <div class="row"><span class="k">${icon('box')} Bajarilgan</span><span class="v">${s.completed}</span></div>
+      <div class="row"><span class="k">${icon('x')} Bekor qilingan</span><span class="v">${s.cancelled}</span></div>
+    </div>
+    <button class="btn" id="aOrders">${icon('cart')} Buyurtmalar</button>
+    <button class="btn secondary" id="aProducts">${icon('box')} Mahsulotlar va narx</button>
+    <button class="btn secondary" id="aCustomers">${icon('users')} Mijozlar</button>
+    <button class="btn secondary" id="aBroadcast">${icon('megaphone')} Xabar tarqatish</button>
+    <button class="btn ghost" id="aRefresh">${icon('refresh')} Yangilash</button>`;
+  document.getElementById('aOrders').addEventListener('click', () => go({ name: 'adminOrders', status: 'all', page: 1 }));
+  document.getElementById('aProducts').addEventListener('click', () => go({ name: 'adminProducts' }));
+  document.getElementById('aCustomers').addEventListener('click', () => go({ name: 'adminCustomers', page: 1, banned: false }));
+  document.getElementById('aBroadcast').addEventListener('click', () => go({ name: 'adminBroadcast' }));
+  document.getElementById('aRefresh').addEventListener('click', () => render());
+}
+
+async function viewAdminOrders(view) {
+  loading();
+  const status = view.status || 'all';
+  const page = view.page || 1;
+  let data;
+  try {
+    data = await api(`/admin/orders?status=${encodeURIComponent(status)}&page=${page}`);
+  } catch (error) {
+    adminError(error);
+    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
+    return;
+  }
+  const counts = data.counts || {};
+  const chips = ADMIN_STATUS_FILTERS.map((f) => {
+    const n = f.key === 'all' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[f.key] ?? 0;
+    return `<button class="chip-tab ${f.key === status ? 'active' : ''}" data-status="${f.key}">${esc(f.label)} (${n})</button>`;
+  }).join('');
+  const rows = data.orders.length
+    ? data.orders
+        .map(
+          (o) => `
+          <div class="order-item" data-order="${o.id}">
+            <div><div class="on">${esc(o.orderNumber)} · ${esc(o.title)}</div><div class="ot">${money(o.total)}${o.pendingLoginStep ? ` · ${icon('key')} ${esc(o.pendingLoginStep)}` : ''}</div></div>
+            <span class="badge" style="background:${statusColor(o.status)}1f;color:${statusColor(o.status)}">${esc(o.statusLabel)}</span>
+          </div>`,
+        )
+        .join('')
+    : '<div class="empty">Bu bo‘limda buyurtma yo‘q.</div>';
+  const pager =
+    data.pages > 1
+      ? `<div class="pager">
+          <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>← Oldingi</button>
+          <span class="pager-info">${page}/${data.pages}</span>
+          <button class="btn ghost" id="nextPage" ${page >= data.pages ? 'disabled' : ''}>Keyingi →</button>
+        </div>`
+      : '';
+  screen.innerHTML = `
+    <div class="page-title">${icon('cart')} Buyurtmalar</div>
+    <div class="chip-tabs">${chips}</div>
+    ${rows}
+    ${pager}`;
+  screen.querySelectorAll('[data-status]').forEach((el) => el.addEventListener('click', () => replace({ name: 'adminOrders', status: el.dataset.status, page: 1 })));
+  screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'adminOrder', orderId: el.dataset.order })));
+  const prev = document.getElementById('prevPage');
+  const next = document.getElementById('nextPage');
+  if (prev) prev.addEventListener('click', () => replace({ name: 'adminOrders', status, page: page - 1 }));
+  if (next) next.addEventListener('click', () => replace({ name: 'adminOrders', status, page: page + 1 }));
+}
+
+async function viewAdminOrder(view) {
+  loading();
+  let order;
+  try {
+    order = (await api(`/admin/orders/${view.orderId}`)).order;
+  } catch (error) {
+    adminError(error);
+    return back();
+  }
+  const a = order.actions;
+  const items = order.items.map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`).join('');
+  const info = order.customerInfo.map((c) => `<div class="row"><span class="k">${esc(c.label)}</span><span class="v">${esc(c.value)}</span></div>`).join('');
+  const cust = order.customer;
+  const custRow = cust
+    ? `<div class="row"><span class="k">${icon('user')} Mijoz</span><span class="v">${cust.username ? '@' + esc(cust.username) : esc(cust.firstName || cust.telegramId)}${cust.banned ? ' · ' + icon('ban') : ''}</span></div>`
+    : '';
+
+  // Status transitions.
+  let btns = a.transitions
+    .map((t) => `<button class="btn ${t.status === 'cancelled' ? 'danger' : t.status === 'completed' ? 'gold' : ''}" data-status="${t.status}" data-final="${t.final ? 1 : 0}">${icon(t.status === 'cancelled' ? 'x' : 'check')} ${esc(t.label)}</button>`)
+    .join('');
+  if (a.canConfirmManual) btns += `<button class="btn secondary" id="confirmManual">${icon('check')} Buyurtma bilan ishlash</button>`;
+  if (a.inReview) btns += `<button class="btn secondary" id="rejectPayment">${icon('alert')} Pul tushmagan</button>`;
+  if (a.hasReceipt) btns += `<button class="btn secondary" id="viewReceipt">${icon('receipt')} Chekni ko‘rish</button>`;
+
+  // Non-Roblox secrets (direct on the order).
+  let secretBtns = '';
+  for (const sct of a.secrets) {
+    if (sct.has) {
+      secretBtns += `<div class="arow"><button class="btn gold" data-reveal="${esc(sct.key)}">${icon('eye')} ${esc(sct.label)}ni ko‘rish</button><button class="btn secondary sm" data-ask="${esc(sct.key)}">${icon('refresh')}</button></div>`;
+    } else {
+      secretBtns += `<button class="btn secondary" data-ask="${esc(sct.key)}">${icon('key')} ${esc(sct.label)} so‘rash${sct.requested ? ' (so‘raldi)' : ''}</button>`;
+    }
+  }
+
+  // Roblox login menu.
+  let roblox = '';
+  if (a.canAskApproval) {
+    const codeBtns = a.robloxCodes
+      .map((c) =>
+        c.has
+          ? `<div class="arow"><button class="btn gold" data-reveal="${esc(c.key)}">${icon('eye')} ${esc(c.label)}</button><button class="btn secondary sm" data-ask="${esc(c.key)}">${icon('refresh')}</button></div>`
+          : `<button class="btn secondary" data-ask="${esc(c.key)}">${esc(c.choice)}${c.requested ? ' (so‘raldi)' : ''}</button>`,
+      )
+      .join('');
+    roblox = `
+      <div class="section-title">${icon('shield')} Roblox kirish</div>
+      <div class="notice info">Kirish ekranida ko‘rganingizni tanlang — mijozga mos ko‘rsatma boradi.</div>
+      <button class="btn" id="askApproval">${icon('phone')} ${a.approval.requested ? '«Approve»ni qayta so‘rash' : 'Telefonda «Approve» so‘rash'}</button>
+      ${codeBtns}
+      <button class="btn secondary" id="askExperiences">${icon('gamepad')} 6 o‘yindan 3 tasi (Experiences)</button>
+      <input type="file" id="xpFile" class="file-input" accept="image/jpeg,image/png,image/webp" />`;
+  }
+
+  // Telegram login (account delivery), if that method is in use.
+  let telegramBtn = '';
+  if (a.canAskTelegram) {
+    telegramBtn = `<button class="btn" id="askTelegram">${icon('key')} ${a.telegramRequested ? 'Kod/parolni qayta so‘rash' : 'Kirdim — kod va parol so‘rash'}</button>`;
+  }
+
+  const banBtn = cust
+    ? `<button class="btn ${cust.banned ? 'secondary' : 'danger'}" id="banCustomer">${icon('ban')} ${cust.banned ? 'Blokdan chiqarish' : 'Mijozni bloklash'}</button>`
+    : '';
+
+  screen.innerHTML = `
+    <div class="section-title">${esc(order.orderNumber)}</div>
+    <div class="card">
+      <div class="row"><span class="k">Holat</span><span class="v"><span class="badge" style="background:${statusColor(order.status)}1f;color:${statusColor(order.status)}">${esc(order.statusLabel)}</span></span></div>
+      <div class="row"><span class="k">To‘lov</span><span class="v">${esc(order.paymentStatusLabel)}</span></div>
+      ${custRow}
+      ${items}
+      ${info}
+      <div class="total"><span class="k">Jami</span><span class="v">${money(order.total)}</span></div>
+    </div>
+    <div id="revealBox"></div>
+    ${btns}
+    ${secretBtns}
+    ${telegramBtn}
+    ${roblox}
+    ${banBtn}
+    <button class="btn ghost" id="refresh">${icon('refresh')} Yangilash</button>`;
+
+  const reload = () => replace({ name: 'adminOrder', orderId: order.id });
+  screen.querySelectorAll('[data-status]').forEach((el) =>
+    el.addEventListener('click', () => adminSetStatus(order, el.dataset.status, el.dataset.final === '1')),
+  );
+  const confirmManual = document.getElementById('confirmManual');
+  if (confirmManual) confirmManual.addEventListener('click', () => adminConfirmManual(order));
+  const rejectPayment = document.getElementById('rejectPayment');
+  if (rejectPayment) rejectPayment.addEventListener('click', () => adminRejectPayment(order));
+  const viewReceipt = document.getElementById('viewReceipt');
+  if (viewReceipt) viewReceipt.addEventListener('click', () => adminViewReceipt(order.id));
+  screen.querySelectorAll('[data-ask]').forEach((el) => el.addEventListener('click', () => adminRequestSecret(order.id, el.dataset.ask)));
+  screen.querySelectorAll('[data-reveal]').forEach((el) => el.addEventListener('click', () => adminRevealSecret(order.id, el.dataset.reveal)));
+  const askApproval = document.getElementById('askApproval');
+  if (askApproval) askApproval.addEventListener('click', () => adminRequestApproval(order.id));
+  const askTelegram = document.getElementById('askTelegram');
+  if (askTelegram) askTelegram.addEventListener('click', () => adminRequestTelegram(order.id));
+  const askExperiences = document.getElementById('askExperiences');
+  const xpFile = document.getElementById('xpFile');
+  if (askExperiences && xpFile) {
+    askExperiences.addEventListener('click', () => xpFile.click());
+    xpFile.addEventListener('change', () => adminRequestExperiences(order.id, xpFile.files[0], askExperiences));
+  }
+  if (banBtn) document.getElementById('banCustomer').addEventListener('click', () => adminBanCustomer(cust, reload));
+  document.getElementById('refresh').addEventListener('click', reload);
+}
+
+async function adminSetStatus(order, status, final) {
+  const run = async () => {
+    try {
+      const data = await api(`/admin/orders/${order.id}/status`, { method: 'POST', json: { status } });
+      toast(data.reached ? '✅ Holat o‘zgardi, mijozga xabar berildi.' : '⚠️ Holat saqlandi, mijozga yetib bormadi.');
+      replace({ name: 'adminOrder', orderId: order.id });
+    } catch (error) {
+      adminError(error);
+    }
+  };
+  if (final) {
+    const msg = `Buyurtma «${status === 'completed' ? 'Bajarilgan' : 'Bekor qilingan'}» bo‘ladi. Buni ortga qaytarib bo‘lmaydi. Davom etilsinmi?`;
+    if (tg?.showConfirm) tg.showConfirm(msg, (ok) => ok && run());
+    else run();
+  } else {
+    run();
+  }
+}
+
+async function adminConfirmManual(order) {
+  const run = async () => {
+    try {
+      await api(`/admin/orders/${order.id}/confirm-manual`, { method: 'POST' });
+      toast('✅ Tasdiqlandi. Endi kod/parol so‘rash mumkin.');
+      replace({ name: 'adminOrder', orderId: order.id });
+    } catch (error) {
+      adminError(error);
+    }
+  };
+  const msg = 'Mijoz chek yubormagan bo‘lishi mumkin. Pul tushganiga ishonchingiz komilmi? Buyurtma «Tasdiqlangan» bo‘ladi.';
+  if (tg?.showConfirm) tg.showConfirm(msg, (ok) => ok && run());
+  else run();
+}
+
+async function adminRejectPayment(order) {
+  try {
+    const data = await api(`/admin/orders/${order.id}/reject-payment`, { method: 'POST' });
+    toast(data.reached ? '📨 Mijozga xabar berildi.' : 'Holat saqlandi.');
+    replace({ name: 'adminOrder', orderId: order.id });
+  } catch (error) {
+    adminError(error);
+  }
+}
+
+async function adminRequestSecret(orderId, key) {
+  try {
+    await api(`/admin/orders/${orderId}/request-secret`, { method: 'POST', json: { key } });
+    toast('📩 Mijozdan so‘raldi. Kelganda ko‘rinadi.');
+    replace({ name: 'adminOrder', orderId });
+  } catch (error) {
+    adminError(error);
+  }
+}
+
+async function adminRequestTelegram(orderId) {
+  try {
+    await api(`/admin/orders/${orderId}/request-telegram`, { method: 'POST' });
+    toast('📩 Kod va parol so‘raldi.');
+    replace({ name: 'adminOrder', orderId });
+  } catch (error) {
+    adminError(error);
+  }
+}
+
+async function adminRequestApproval(orderId) {
+  try {
+    await api(`/admin/orders/${orderId}/request-approval`, { method: 'POST' });
+    toast('📲 Mijozga yuborildi.');
+    replace({ name: 'adminOrder', orderId });
+  } catch (error) {
+    adminError(error);
+  }
+}
+
+async function adminRequestExperiences(orderId, fileObj, btn) {
+  if (!fileObj) return;
+  if (fileObj.size === 0 || fileObj.size > 10 * 1024 * 1024) return fail('Rasm hajmi 10 MB dan oshmasligi kerak.');
+  btn.disabled = true;
+  try {
+    const buffer = await fileObj.arrayBuffer();
+    await api(`/admin/orders/${orderId}/request-experiences`, { method: 'POST', raw: buffer, rawType: fileObj.type || 'image/jpeg' });
+    toast('📨 Rasm mijozga yuborildi.');
+    replace({ name: 'adminOrder', orderId });
+  } catch (error) {
+    btn.disabled = false;
+    adminError(error);
+  }
+}
+
+async function adminRevealSecret(orderId, key) {
+  const boxEl = document.getElementById('revealBox');
+  try {
+    const data = await api(`/admin/orders/${orderId}/secret/${encodeURIComponent(key)}`);
+    if (boxEl) {
+      boxEl.innerHTML = `
+        <div class="card reveal-card">
+          <div class="row"><span class="k">${icon('key')} ${esc(data.label)}</span><span class="v muted">${data.automatic ? '' : esc(data.ageMinutes) + ' daq oldin'}</span></div>
+          <div class="reveal-value" id="revealValue">${esc(data.value)}</div>
+          <button class="btn secondary" id="copyReveal">${icon('copy')} Nusxa olish</button>
+        </div>`;
+      document.getElementById('copyReveal').addEventListener('click', () => {
+        navigator.clipboard?.writeText(data.value).then(() => toast('📋 Nusxa olindi'), () => toast(data.value));
+      });
+      boxEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } catch (error) {
+    adminError(error);
+  }
+}
+
+async function adminViewReceipt(orderId) {
+  toast('Chek yuklanmoqda...');
+  try {
+    const blob = await apiBlob(`/admin/orders/${orderId}/receipt`);
+    showImageOverlay(URL.createObjectURL(blob));
+  } catch (error) {
+    adminError(error, 'Chekni ko‘rib bo‘lmadi.');
+  }
+}
+
+function showImageOverlay(url) {
+  const overlay = document.createElement('div');
+  overlay.className = 'img-overlay';
+  overlay.innerHTML = `<div class="img-overlay-inner"><img src="${url}" alt="" /><button class="btn secondary" id="closeOverlay">${icon('x')} Yopish</button></div>`;
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.id === 'closeOverlay' || e.target.closest('#closeOverlay')) overlay.remove();
+  });
+  document.body.appendChild(overlay);
+}
+
+async function adminBanCustomer(cust, reload) {
+  const run = async () => {
+    try {
+      await api(`/admin/customers/${cust.id}/ban`, { method: 'POST', json: { banned: !cust.banned } });
+      toast(cust.banned ? '✅ Blokdan chiqarildi.' : '🚫 Bloklandi.');
+      reload();
+    } catch (error) {
+      adminError(error);
+    }
+  };
+  const msg = cust.banned ? 'Mijoz blokdan chiqarilsinmi?' : 'Mijoz bloklansinmi? U buyurtma bera olmaydi.';
+  if (tg?.showConfirm) tg.showConfirm(msg, (ok) => ok && run());
+  else run();
+}
+
+async function viewAdminProducts() {
+  loading();
+  let data;
+  try {
+    data = await api('/admin/products');
+  } catch (error) {
+    adminError(error);
+    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
+    return;
+  }
+  const games = data.games
+    .map(
+      (g) => `
+      <div class="section-title">${esc(g.name)}</div>
+      ${g.products
+        .map(
+          (p) => `
+          <div class="product">
+            <div class="product-info">
+              <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}</div>
+              <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
+            </div>
+            <div class="product-right">
+              <div class="product-price">${money(p.price)}</div>
+              <button class="btn secondary sm" data-price="${p.id}" data-current="${p.price}" data-name="${esc(p.name)}">${icon('edit')}</button>
+            </div>
+          </div>`,
+        )
+        .join('')}`,
+    )
+    .join('');
+  screen.innerHTML = `<div class="page-title">${icon('box')} Mahsulotlar</div>${games || '<div class="empty">Mahsulot yo‘q.</div>'}`;
+  screen.querySelectorAll('[data-price]').forEach((el) =>
+    el.addEventListener('click', () => adminEditPrice(el.dataset.price, Number(el.dataset.current), el.dataset.name)),
+  );
+}
+
+function adminEditPrice(id, current, name) {
+  const ask = (value) => {
+    const newPrice = parseInt(String(value).replace(/\D/g, ''), 10);
+    if (!Number.isInteger(newPrice) || newPrice < 1) return fail('Narx noto‘g‘ri.');
+    if (newPrice === current) return;
+    api(`/admin/products/${id}/price`, { method: 'POST', json: { expectedPrice: current, newPrice } })
+      .then(() => {
+        toast('✅ Narx yangilandi.');
+        render();
+      })
+      .catch(adminError);
+  };
+  const prompt = `«${name}» uchun yangi narx (so‘m). Joriy: ${current}`;
+  if (tg?.showPopup) {
+    // Telegram has no text-input popup; fall back to the browser prompt.
+    const value = window.prompt(prompt, String(current));
+    if (value !== null) ask(value);
+  } else {
+    const value = window.prompt(prompt, String(current));
+    if (value !== null) ask(value);
+  }
+}
+
+async function viewAdminCustomers(view) {
+  loading();
+  const page = view.page || 1;
+  const banned = Boolean(view.banned);
+  let data;
+  try {
+    data = await api(`/admin/customers?page=${page}${banned ? '&banned=1' : ''}`);
+  } catch (error) {
+    adminError(error);
+    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
+    return;
+  }
+  const rows = data.customers.length
+    ? data.customers
+        .map(
+          (c) => `
+          <div class="acust">
+            <div><div class="on">${c.banned ? icon('ban') + ' ' : icon('user') + ' '}${esc(c.username ? '@' + c.username : c.firstName || c.telegramId)}</div><div class="ot">ID ${esc(c.telegramId)} · ${c.orderCount} buyurtma</div></div>
+            <button class="btn ${c.banned ? 'secondary' : 'danger'} sm" data-ban="${c.id}" data-state="${c.banned ? 1 : 0}">${icon('ban')}</button>
+          </div>`,
+        )
+        .join('')
+    : '<div class="empty">Mijoz yo‘q.</div>';
+  const pager =
+    data.pages > 1
+      ? `<div class="pager">
+          <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>←</button>
+          <span class="pager-info">${page}/${data.pages}</span>
+          <button class="btn ghost" id="nextPage" ${page >= data.pages ? 'disabled' : ''}>→</button>
+        </div>`
+      : '';
+  screen.innerHTML = `
+    <div class="page-title">${icon('users')} Mijozlar (${data.total})</div>
+    <div class="chip-tabs">
+      <button class="chip-tab ${banned ? '' : 'active'}" id="allCust">Barchasi</button>
+      <button class="chip-tab ${banned ? 'active' : ''}" id="bannedCust">Bloklanganlar (${data.banned})</button>
+    </div>
+    ${rows}
+    ${pager}`;
+  document.getElementById('allCust').addEventListener('click', () => replace({ name: 'adminCustomers', page: 1, banned: false }));
+  document.getElementById('bannedCust').addEventListener('click', () => replace({ name: 'adminCustomers', page: 1, banned: true }));
+  screen.querySelectorAll('[data-ban]').forEach((el) =>
+    el.addEventListener('click', () => adminBanCustomer({ id: el.dataset.ban, banned: el.dataset.state === '1' }, () => render())),
+  );
+  const prev = document.getElementById('prevPage');
+  const next = document.getElementById('nextPage');
+  if (prev) prev.addEventListener('click', () => replace({ name: 'adminCustomers', page: page - 1, banned }));
+  if (next) next.addEventListener('click', () => replace({ name: 'adminCustomers', page: page + 1, banned }));
+}
+
+async function viewAdminBroadcast() {
+  loading();
+  let recipients = 0;
+  try {
+    recipients = (await api('/admin/broadcast')).recipients;
+  } catch (error) {
+    adminError(error);
+  }
+  screen.innerHTML = `
+    <div class="page-title">${icon('megaphone')} Xabar tarqatish</div>
+    <div class="notice info">Xabar barcha mijozlarga (${recipients} ta) yuboriladi. Matnni yozing.</div>
+    <div class="field"><textarea id="bcText" class="bc-text" rows="6" placeholder="Xabar matni..."></textarea></div>
+    <button class="btn" id="bcSend">${icon('send')} Yuborish</button>`;
+  document.getElementById('bcSend').addEventListener('click', () => adminSendBroadcast());
+}
+
+async function adminSendBroadcast() {
+  const text = document.getElementById('bcText').value.trim();
+  if (text.length < 1) return fail('Xabar matnini yozing.');
+  const run = async () => {
+    const btn = document.getElementById('bcSend');
+    btn.disabled = true;
+    try {
+      const key = (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^a-f\d]/gi, '').slice(0, 32).padEnd(32, '0');
+      const data = await api('/admin/broadcast', { method: 'POST', json: { text, idempotencyKey: key } });
+      toast(`📢 Yuborish boshlandi (${data.total} ta).`);
+      back();
+    } catch (error) {
+      btn.disabled = false;
+      adminError(error);
+    }
+  };
+  const msg = 'Xabar barcha mijozlarga yuborilsinmi?';
+  if (tg?.showConfirm) tg.showConfirm(msg, (ok) => ok && run());
+  else run();
+}
+
 /* ---------- boot ---------- */
 
 async function bootstrapCatalog() {
@@ -737,7 +1292,7 @@ async function boot() {
   tg.BackButton?.onClick(back);
   document.querySelectorAll('.tab-item').forEach((el) =>
     el.addEventListener('click', () => {
-      const dest = { shop: 'catalog', orders: 'orders', profile: 'profile' }[el.dataset.tab];
+      const dest = { shop: 'catalog', orders: 'orders', profile: 'profile', admin: 'adminHome' }[el.dataset.tab];
       if (state.stack.length !== 1 || state.stack[0].name !== dest) root({ name: dest });
     }),
   );
@@ -745,10 +1300,11 @@ async function boot() {
   loading();
   try {
     state.config = await api('/config');
+    if (isAdmin()) document.getElementById('adminTab')?.removeAttribute('hidden');
     await bootstrapCatalog();
     root({ name: 'catalog' });
   } catch (error) {
-    screen.innerHTML = `<div class="empty"><div class="big">⚠️</div>${esc(error.message)}<br /><br />Botni qaytadan oching.</div>`;
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('alert', 'big-ic')}</div>${esc(error.message)}<br /><br />Botni qaytadan oching.</div>`;
   }
 }
 
