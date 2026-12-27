@@ -1210,7 +1210,11 @@ async function viewAdminProducts() {
     return;
   }
   const meta = data.meta;
-  const reload = () => viewAdminProducts();
+  // Re-render the admin list and refresh the shop catalog cache so changes show in Do‘kon too.
+  const reload = () => {
+    refreshCatalog();
+    viewAdminProducts();
+  };
   const off = (active) => (active ? '' : ' <span class="off-badge">yashirin</span>');
   const total = data.games.length;
   const games = data.games
@@ -1528,6 +1532,19 @@ async function bootstrapCatalog() {
   restoreCart();
 }
 
+// Re-fetches the shop catalog (the boot copy is cached) and re-renders if the shop is on screen.
+async function refreshCatalog() {
+  let fresh;
+  try {
+    fresh = await api('/catalog');
+  } catch {
+    return; // a transient error: keep the cached catalog
+  }
+  state.catalog = fresh;
+  const top = state.stack[state.stack.length - 1];
+  if (top?.name === 'catalog' || top?.name === 'game') render();
+}
+
 async function boot() {
   if (!tg) {
     screen.innerHTML = '<div class="empty">Bu sahifa faqat Telegram ichida ishlaydi. Botni oching va «🛍 Do‘kon» tugmasini bosing.</div>';
@@ -1545,6 +1562,8 @@ async function boot() {
     el.addEventListener('click', () => {
       const dest = { shop: 'catalog', orders: 'orders', profile: 'profile', admin: 'adminHome' }[el.dataset.tab];
       if (state.stack.length !== 1 || state.stack[0].name !== dest) root({ name: dest });
+      // The shop catalog is cached from boot; refresh it in the background so admin-added products show up here too.
+      if (dest === 'catalog') refreshCatalog();
     }),
   );
 
