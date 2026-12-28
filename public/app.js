@@ -311,19 +311,22 @@ function viewGame(view) {
   const game = state.catalog.games.find((g) => g.id === view.gameId);
   if (!game) return root({ name: 'catalog' });
   const sections = sectionsOf(game);
-  const active = sections.find((s) => s.type === view.tab) ?? sections[0];
-  const tabs =
-    sections.length > 1
-      ? `<div class="tabs">${sections.map((s) => `<button class="tab ${s === active ? 'active' : ''}" data-tab="${s.type}">${esc(s.label)}</button>`).join('')}</div>`
-      : '';
   const logo = logoOf(game);
   const ptIcon = logo ? `<span class="pt-logo"><img src="${esc(logo)}" alt="" /></span>` : `<span class="pt-emoji">${esc(game.emoji)}</span>`;
+  // Show every product of the category, grouped by type. No tabs: a tab used to hide products of the other
+  // types, which looked like an added product "not showing up" in the shop.
+  const body =
+    sections.length > 1
+      ? sections
+          .map(
+            (s) => `<div class="shop-sec"><div class="shop-sec-head">${esc(s.label)}</div>${s.products.map((p) => productRow(p, game.slug)).join('')}</div>`,
+          )
+          .join('')
+      : (sections[0]?.products ?? []).map((p) => productRow(p, game.slug)).join('');
   screen.innerHTML = `
     <div class="page-title">${ptIcon}${esc(game.name)}</div>
-    ${tabs}
-    ${active.products.map((p) => productRow(p, game.slug)).join('')}
+    ${body}
     ${cartBar()}`;
-  screen.querySelectorAll('[data-tab]').forEach((el) => el.addEventListener('click', () => { view.tab = el.dataset.tab; viewGame(view); }));
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
   bindCartBar();
