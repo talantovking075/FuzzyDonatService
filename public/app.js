@@ -1163,15 +1163,17 @@ function showForm(title, fields, onSubmit) {
   const body = fields
     .map((f) => {
       const id = `f_${f.name}`;
+      const flid = `fl_${f.name}`;
+      const hide = f.hidden ? ' style="display:none"' : '';
       if (f.type === 'select') {
         const opts = f.options
           .map((o) => `<option value="${esc(o.value)}"${String(o.value) === String(f.value) ? ' selected' : ''}>${esc(o.label)}</option>`)
           .join('');
-        return `<label class="fl">${esc(f.label)}<select id="${id}">${opts}</select></label>`;
+        return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<select id="${id}">${opts}</select></label>`;
       }
-      if (f.type === 'textarea') return `<label class="fl">${esc(f.label)}<textarea id="${id}" rows="2" maxlength="${f.max || 500}">${esc(f.value || '')}</textarea></label>`;
-      if (f.type === 'checkbox') return `<label class="fl fl-row"><input type="checkbox" id="${id}"${f.value ? ' checked' : ''} /> ${esc(f.label)}</label>`;
-      return `<label class="fl">${esc(f.label)}<input id="${id}" type="text"${f.inputmode ? ` inputmode="${f.inputmode}"` : ''} value="${esc(f.value ?? '')}" maxlength="${f.max || 64}" placeholder="${esc(f.placeholder || '')}" /></label>`;
+      if (f.type === 'textarea') return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<textarea id="${id}" rows="2" maxlength="${f.max || 500}">${esc(f.value || '')}</textarea></label>`;
+      if (f.type === 'checkbox') return `<label class="fl fl-row" id="${flid}"${hide}><input type="checkbox" id="${id}"${f.value ? ' checked' : ''} /> ${esc(f.label)}</label>`;
+      return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<input id="${id}" type="text"${f.inputmode ? ` inputmode="${f.inputmode}"` : ''} value="${esc(f.value ?? '')}" maxlength="${f.max || 64}" placeholder="${esc(f.placeholder || '')}" /></label>`;
     })
     .join('');
   overlay.innerHTML = `
@@ -1184,6 +1186,13 @@ function showForm(title, fields, onSubmit) {
       </div>
     </div>`;
   document.body.appendChild(overlay);
+  // Reactive fields: a select with f.onChange(value, overlay) can show/hide or prefill other fields.
+  for (const f of fields) {
+    if (!f.onChange) continue;
+    const el = overlay.querySelector(`#f_${f.name}`);
+    el.addEventListener('change', () => f.onChange(el.value, overlay));
+    f.onChange(el.value, overlay);
+  }
   const close = () => overlay.remove();
   overlay.querySelector('[data-cancel]').onclick = close;
   overlay.addEventListener('click', (e) => {
@@ -1325,18 +1334,57 @@ async function adminMoveGame(games, index, dir, reload) {
   }
 }
 
+// Popular categories to pick from when adding one, each with a sensible emoji. "Boshqa" lets the admin type a custom name.
+const POPULAR_GAMES = [
+  { name: 'PUBG Mobile', emoji: '🔫' },
+  { name: 'Free Fire', emoji: '🔥' },
+  { name: 'Mobile Legends', emoji: '⚔️' },
+  { name: 'Standoff 2', emoji: '🎯' },
+  { name: 'Brawl Stars', emoji: '💎' },
+  { name: 'Clash of Clans', emoji: '🏰' },
+  { name: 'Clash Royale', emoji: '👑' },
+  { name: 'Roblox', emoji: '👾' },
+  { name: 'Genshin Impact', emoji: '🌀' },
+  { name: 'Call of Duty Mobile', emoji: '🎯' },
+  { name: 'Valorant', emoji: '🎯' },
+  { name: 'Steam', emoji: '🎮' },
+  { name: 'Telegram Stars', emoji: '⭐' },
+  { name: 'Telegram Premium', emoji: '🌟' },
+  { name: 'Instagram', emoji: '📸' },
+  { name: 'TikTok', emoji: '🎵' },
+];
+
 function adminAddGame(meta, reload) {
+  const nameOptions = [
+    ...POPULAR_GAMES.map((g) => ({ value: g.name, label: `${g.emoji} ${g.name}` })),
+    { value: '__other__', label: '✏️ Boshqa (o‘zim yozaman)' },
+  ];
+  const emojiByName = Object.fromEntries(POPULAR_GAMES.map((g) => [g.name, g.emoji]));
   showForm(
     'Yangi kategoriya',
     [
-      { name: 'name', label: 'Nomi', max: 64, placeholder: 'Masalan: Mobile Legends' },
-      { name: 'emoji', label: 'Emoji', max: 16, value: '🎮', placeholder: '🎮' },
+      {
+        name: 'name',
+        label: 'Nomi',
+        type: 'select',
+        options: nameOptions,
+        value: POPULAR_GAMES[0].name,
+        // Show the free-text field only for "Boshqa", and prefill the emoji from the chosen game.
+        onChange: (val, overlay) => {
+          overlay.querySelector('#fl_nameCustom').style.display = val === '__other__' ? '' : 'none';
+          const emojiEl = overlay.querySelector('#f_emoji');
+          if (val !== '__other__' && emojiByName[val] && emojiEl) emojiEl.value = emojiByName[val];
+        },
+      },
+      { name: 'nameCustom', label: 'Kategoriya nomi', max: 64, placeholder: 'Masalan: Mobile Legends', hidden: true },
+      { name: 'emoji', label: 'Emoji', max: 16, value: POPULAR_GAMES[0].emoji, placeholder: '🎮' },
       { name: 'description', label: 'Tavsif (ixtiyoriy)', type: 'textarea', max: 500 },
       { name: 'requiredField', label: 'Mijozdan so‘raladigan maʼlumot', type: 'select', options: fieldOptions(meta), value: 'game_id' },
     ],
     async (v) => {
-      if (!v.name || !v.emoji) return fail('Nom va emoji kerak.') ?? false;
-      await api('/admin/games', { method: 'POST', json: { name: v.name, emoji: v.emoji, description: v.description, requiredField: v.requiredField } });
+      const name = v.name === '__other__' ? v.nameCustom : v.name;
+      if (!name || !v.emoji) return fail('Nom va emoji kerak.') ?? false;
+      await api('/admin/games', { method: 'POST', json: { name, emoji: v.emoji, description: v.description, requiredField: v.requiredField } });
       toast('✅ Kategoriya qo‘shildi.');
       reload();
     },
