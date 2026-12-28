@@ -2,10 +2,13 @@ import express from 'express';
 import { ORDER_STATUS, ORDER_TRANSITIONS } from '../config/constants.js';
 import {
   changeOrderStatus,
+  clearOrders,
   countOrdersByStatus,
+  getClearSummary,
   getOrder,
   isUnpaid,
   listOrders,
+  listOrdersWithSecretMessages,
   rejectPayment,
 } from '../services/order.service.js';
 import { createGame, deleteGame, listAllGames, reorderGames, updateGame } from '../services/game.service.js';
@@ -27,6 +30,8 @@ import {
   serializeAdminProduct,
 } from './serialize.js';
 
+/** The admin has to type this word before all orders are deleted. */
+const CLEAR_WORD = 'TOZALASH';
 const MAX_LIST_ITEMS = 50;
 const PRODUCT_TYPES = new Set(Object.keys(PRODUCT_TYPE_LABEL));
 const FIELD_KEYS = new Set(CUSTOMER_FIELD_KEYS);
@@ -131,6 +136,31 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       const page = pageFromQuery(req.query.page);
       const result = await listOrders(status, page);
       res.json({ orders: result.items.map(serializeAdminOrderRow), ...pageInfo(result), counts: await countOrdersByStatus() });
+    }),
+  );
+
+  // Deleting all orders: first what would go, then the deletion itself. Registered before /orders/:id.
+  router.get(
+    '/orders/clear',
+    route(async (req, res) => {
+      guard(req);
+      res.json({ ...(await getClearSummary()), word: CLEAR_WORD });
+    }),
+  );
+
+  router.post(
+    '/orders/clear',
+    json,
+    route(async (req, res) => {
+      guard(req);
+      const { word, total } = req.body ?? {};
+      if (word !== CLEAR_WORD) throw new AppError(`Tasdiqlash uchun ${CLEAR_WORD} deb yozing.`);
+      if (!Number.isInteger(total) || total < 1) throw new AppError('O‘chiriladigan buyurtma yo‘q.');
+      const withMessages = await listOrdersWithSecretMessages();
+      const deleted = await clearOrders(total, adminId);
+      // The orders remembered which chat messages show login data; those must not stay behind.
+      for (const order of withMessages) await secrets.hideMessages(order);
+      res.json({ deleted });
     }),
   );
 

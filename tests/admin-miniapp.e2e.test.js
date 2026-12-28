@@ -311,6 +311,44 @@ if (!skip) {
     assert.equal(new Set(ids).size, ids.length, 'nobody is skipped or listed twice');
   });
 
+  test('the admin deletes all orders, and only the orders', async () => {
+    const clear = (body, as = asAdmin) => as('/api/admin/orders/clear', { method: 'POST', body });
+    const order = await placeRoblox();
+    await call(customer, `/api/orders/${order.id}/secret`, { method: 'POST', body: { key: 'roblox_password', value: 'my-strong-pass' } });
+    await asAdmin(`/api/admin/orders/${order.id}/confirm-manual`, { method: 'POST' });
+    await db.collection('orders').updateOne({ orderNumber: order.orderNumber }, { $set: { secretMessageIds: [4321] } });
+
+    const info = (await asAdmin('/api/admin/orders/clear')).data;
+    assert.equal(info.total, await db.collection('orders').countDocuments());
+    assert.ok(info.open >= 1 && info.paid >= 1 && info.total >= info.open && info.open >= info.paid, JSON.stringify(info));
+
+    for (const [why, body, as] of [
+      ['a customer', { word: info.word, total: info.total }, asCustomer],
+      ['no word', { total: info.total }],
+      ['a wrong word', { word: 'ha', total: info.total }],
+      ['a number that is not current', { word: info.word, total: info.total - 1 }],
+      ['no number', { word: info.word }],
+    ]) {
+      assert.equal((await clear(body, as)).status, 400, why);
+      assert.equal(await db.collection('orders').countDocuments(), info.total, `${why} must delete nothing`);
+    }
+    assert.equal((await asCustomer('/api/admin/orders/clear')).status, 400);
+
+    const others = async () => Object.fromEntries(await Promise.all(['products', 'games', 'users', 'settings', 'productimages', 'pricehistories'].map(async (name) => [name, await db.collection(name).find().sort({ _id: 1 }).project({ updatedAt: 0, lastActiveAt: 0, lastSeenAt: 0 }).toArray()])));
+    const before = await others();
+    const done = await clear({ word: info.word, total: info.total });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data.deleted, info.total);
+    assert.equal(await db.collection('orders').countDocuments(), 0);
+    assert.deepEqual(await others(), before, 'everything else stays');
+    assert.ok(telegram.calls.some((c) => c.method === 'deleteMessage' && c.message_id === 4321), 'login data in the chat is removed');
+    assert.equal((await asAdmin('/api/admin/stats')).data.stats.total, 0);
+    assert.equal((await clear({ word: info.word, total: info.total })).status, 400, 'a second press does nothing');
+
+    const next = await placeRoblox();
+    assert.ok(next.orderNumber > order.orderNumber, 'the numbers go on');
+  });
+
   test('the admin starts a broadcast to all customers', async () => {
     const info = await asAdmin('/api/admin/broadcast');
     assert.equal(info.status, 200);

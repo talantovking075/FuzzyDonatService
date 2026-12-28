@@ -215,6 +215,36 @@ export async function countOrdersByStatus() {
   return Object.fromEntries(rows.map(({ _id, count }) => [_id, count]));
 }
 
+/** What clearing all orders would remove. `paid` are unfinished orders whose customer paid or sent a receipt. */
+export async function getClearSummary() {
+  const unfinished = { status: { $in: OPEN_STATUSES } };
+  const [total, open, paid] = await Promise.all([
+    Order.countDocuments(),
+    Order.countDocuments(unfinished),
+    Order.countDocuments({ ...unfinished, paymentStatus: { $in: [PAYMENT_STATUS.PAID, PAYMENT_STATUS.REVIEW] } }),
+  ]);
+  return { total, open, paid };
+}
+
+export const listOrdersWithSecretMessages = () => Order.find({ 'secretMessageIds.0': { $exists: true } });
+
+/**
+ * Deletes every order for good, with everything stored in it (account data, receipts, reviews). Nothing else is touched;
+ * the order counter goes on, so a new order never gets the number of a deleted one. `expected` is the number the admin
+ * confirmed: if an order arrived since then, nothing is deleted.
+ */
+export async function clearOrders(expected, adminId) {
+  return withTransaction(async (session) => {
+    const { deletedCount } = await Order.deleteMany({}, { session });
+    if (deletedCount !== expected) throw new AppError('Buyurtmalar soni o‘zgardi, hech narsa o‘chirilmadi. Qaytadan tekshiring.');
+    await logAdminAction(
+      { adminId, action: 'order.clear', targetType: 'Order', targetId: 'all', targetLabel: 'Barcha buyurtmalar', oldValue: deletedCount, newValue: 0 },
+      session,
+    );
+    return deletedCount;
+  });
+}
+
 export async function getOrder(id) {
   const order = await Order.findById(id).populate('userId');
   if (!order) throw new AppError('Buyurtma topilmadi.');

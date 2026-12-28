@@ -941,7 +941,9 @@ function paintAdminHome(data) {
     <button class="btn secondary" id="aProducts">${icon('box')} Mahsulot va kategoriya</button>
     <button class="btn secondary" id="aCustomers">${icon('users')} Mijozlar</button>
     <button class="btn secondary" id="aBroadcast">${icon('megaphone')} Xabar tarqatish</button>
+    ${s.total > 0 ? `<button class="btn danger" id="aClear">${icon('trash')} Buyurtmalarni tozalash</button>` : ''}
     <button class="btn ghost" id="aRefresh">${icon('refresh')} Yangilash</button>`;
+  document.getElementById('aClear')?.addEventListener('click', adminClearOrders);
   document.getElementById('aOrders').addEventListener('click', () => go({ name: 'adminOrders', status: 'all', page: 1 }));
   document.getElementById('aProducts').addEventListener('click', () => go({ name: 'adminProducts' }));
   document.getElementById('aCustomers').addEventListener('click', () => go({ name: 'adminCustomers', page: 1, banned: false }));
@@ -1091,6 +1093,54 @@ function paintAdminOrder({ order }) {
   }
   if (banBtn) document.getElementById('banCustomer').addEventListener('click', () => adminBanCustomer(cust, render));
   document.getElementById('refresh').addEventListener('click', refreshView);
+}
+
+/** Deletes all orders. Shows first what will be lost, and only works after the admin typed the word. */
+async function adminClearOrders() {
+  let info;
+  try {
+    info = await api('/admin/orders/clear');
+  } catch (error) {
+    return adminError(error);
+  }
+  const overlay = document.createElement('div');
+  overlay.className = 'form-overlay';
+  overlay.innerHTML = `
+    <div class="form-card">
+      <div class="form-title">Buyurtmalarni tozalash</div>
+      <div class="clear-text"><b>${info.total} ta buyurtma</b> butunlay o‘chadi: mijoz ma’lumotlari, cheklar, daromad statistikasi va fikrlar ham. Qaytarib bo‘lmaydi.</div>
+      ${
+        info.open > 0
+          ? `<div class="notice warn">${icon('alert')} <b>${info.open} ta buyurtma hali yakunlanmagan</b>${info.paid > 0 ? `, shundan ${info.paid} tasida mijoz pul to‘lagan yoki chek yuborgan` : ''}. Ular ham o‘chadi.</div>`
+          : ''
+      }
+      <div class="clear-text">Mahsulotlar, kategoriyalar va mijozlar ro‘yxati qoladi.</div>
+      <label class="fl">Tasdiqlash uchun ${esc(info.word)} deb yozing
+        <input id="clearWord" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      </label>
+      <div class="form-actions">
+        <button class="btn secondary" data-cancel>${icon('x')} Bekor</button>
+        <button class="btn danger" data-clear disabled>${icon('trash')} O‘chirish</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const input = overlay.querySelector('#clearWord');
+  const button = overlay.querySelector('[data-clear]');
+  const word = () => input.value.trim().toUpperCase();
+  input.addEventListener('input', () => (button.disabled = word() !== info.word));
+  overlay.querySelector('[data-cancel]').onclick = () => overlay.remove();
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      const { deleted } = await api('/admin/orders/clear', { method: 'POST', json: { word: word(), total: info.total } });
+      answers.clear(); // no list or order from before may be shown again
+      toast(`🗑 ${deleted} ta buyurtma o‘chirildi.`);
+      render();
+    } catch (error) {
+      adminError(error);
+    }
+    overlay.remove(); // after an error too: the numbers on it may be old
+  };
 }
 
 async function adminSetStatus(order, status, final) {
