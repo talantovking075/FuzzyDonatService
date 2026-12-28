@@ -47,7 +47,7 @@ export const adminProductGamesRows = (games) => [
 export const adminProductListRows = (gameId, result, unverified) => [
   ...result.items.map((product) => [
     btn(
-      `${product.isActive ? '🟢' : '🔴'}${product.priceVerified ? '' : '⚠️'} ${product.name} — ${formatPrice(product.price)}`,
+      `${product.priceVerified ? '' : '⚠️ '}${product.name} — ${formatPrice(product.price)}`,
       `a:p:v:${product.id}`,
     ),
   ]),
@@ -63,10 +63,7 @@ export const adminProductRows = (product, gameId) => [
   [btn('✏️ Nomi', `a:p:e:name:${product.id}`), btn('🔢 Miqdori', `a:p:e:amount:${product.id}`)],
   [btn('🏷 Turi', `a:p:y:${product.id}`), btn('👤 Mijoz ma’lumoti', `a:p:f:${product.id}`)],
   [btn('📈 Narxlar tarixi', `a:p:h:${product.id}`)],
-  [
-    product.isActive ? btn('🔴 O‘chirib qo‘yish', `a:p:off:${product.id}`) : btn('🟢 Yoqish', `a:p:on:${product.id}`),
-    btn('🗑 O‘chirish', `a:p:d:${product.id}`),
-  ],
+  [btn('🗑 O‘chirish', `a:p:d:${product.id}`)],
   [btn('🔙 Mahsulotlar', `a:p:l:${gameId}:0`)],
 ];
 

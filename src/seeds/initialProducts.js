@@ -137,6 +137,11 @@ const MIGRATIONS = {
     await Product.updateMany({ seedKey: /^telegram-(premium|stars):/, requiredFields: from }, { $set: { requiredFields: to } });
     await Game.updateMany({ slug: { $in: ['telegram-premium', 'telegram-stars'] }, defaultRequiredFields: from }, { $set: { defaultRequiredFields: to } });
   },
+  async 'migration:products-always-visible'() {
+    // The hide ("yashirin") flag was dropped for products, so any product hidden by hand becomes visible again.
+    // Soft-deleted products keep deletedAt and stay out, so they are left untouched.
+    await Product.updateMany({ deletedAt: null, isActive: false }, { $set: { isActive: true } });
+  },
 };
 
 /** Adds only what is missing, so it never overwrites changes made by the admin and is safe to repeat. */

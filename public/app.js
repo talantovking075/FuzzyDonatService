@@ -1233,10 +1233,10 @@ async function viewAdminProducts() {
         ${g.products
           .map(
             (p) => `
-            <div class="product${p.isActive ? '' : ' dim'}">
+            <div class="product">
               ${p.image ? `<div class="pthumb"><img src="${esc(p.image)}" alt="" loading="lazy" /></div>` : ''}
               <div class="product-info">
-                <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}${off(p.isActive)}</div>
+                <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}</div>
                 <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
                 <div class="product-price">${money(p.price)}</div>
               </div>
@@ -1370,7 +1370,6 @@ function adminEditProduct(product, meta, reload) {
     { name: 'name', label: 'Nomi', max: 64, value: product.name },
     { name: 'amount', label: 'Miqdor', max: 32, value: product.amount },
     { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: product.productType },
-    { name: 'isActive', label: 'Faol (do‘konda ko‘rinadi)', type: 'checkbox', value: product.isActive },
   ];
   if (product.image) fields.push({ name: 'removeImage', label: 'Yuklangan rasmni o‘chirish', type: 'checkbox', value: false });
   showForm(
@@ -1378,7 +1377,7 @@ function adminEditProduct(product, meta, reload) {
     fields,
     async (v) => {
       if (!v.name || !v.amount) return fail('Nom va miqdor kerak.') ?? false;
-      await api(`/admin/products/${product.id}`, { method: 'POST', json: { name: v.name, amount: v.amount, productType: v.productType, isActive: v.isActive } });
+      await api(`/admin/products/${product.id}`, { method: 'POST', json: { name: v.name, amount: v.amount, productType: v.productType } });
       if (v.removeImage) await api(`/admin/products/${product.id}/image`, { method: 'DELETE' });
       toast('✅ Saqlandi.');
       reload();

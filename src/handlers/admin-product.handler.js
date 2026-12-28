@@ -50,8 +50,7 @@ export function registerAdminProductHandlers(bot, { env, flows }) {
 🔢 Miqdor: ${escapeHTML(product.amount)}
 💰 Narx: <b>${formatPrice(product.price)}</b> ${product.priceVerified ? '✅' : '\n⚠️ Narx skrinshotdan olingan, hali tekshirilmagan'}
 🏷 Turi: ${PRODUCT_TYPE_LABEL[product.productType]}
-👤 Mijoz ma’lumoti: ${escapeHTML(fields)}
-📌 Holat: ${product.isActive ? '🟢 Faol' : '🔴 Nofaol'}`,
+👤 Mijoz ma’lumoti: ${escapeHTML(fields)}`,
       adminProductRows(product, product.gameId.id),
     );
   }
@@ -62,11 +61,6 @@ export function registerAdminProductHandlers(bot, { env, flows }) {
 
   bot.action(/^a:p:l:([a-f\d]{24}):(\d{1,4})$/, (ctx) => showList(ctx, ctx.match[1], Number(ctx.match[2])));
   bot.action(/^a:p:v:([a-f\d]{24})$/, (ctx) => showProduct(ctx, ctx.match[1]));
-
-  bot.action(/^a:p:(on|off):([a-f\d]{24})$/, async (ctx) => {
-    await products.updateProduct(ctx.match[2], 'isActive', ctx.match[1] === 'on', adminId);
-    await showProduct(ctx, ctx.match[2]);
-  });
 
   // --- Customer information and type
   bot.action(/^a:p:f:([a-f\d]{24})$/, async (ctx) => {

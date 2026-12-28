@@ -177,7 +177,7 @@ if (!skip) {
     assert.equal(await db.collection('games').countDocuments({ slug: /^mobile-legends/ }), 2);
   });
 
-  test('products: edit, verify, toggle, delete; re-seeding changes nothing', async () => {
+  test('products: edit, verify, delete; re-seeding changes nothing', async () => {
     const { _id, gameId } = await product('roblox:400-500-robux');
     await admin.pressData(`a:p:e:name:${_id}`);
     await admin.say('Robux 400/500');
@@ -186,11 +186,11 @@ if (!skip) {
     await admin.press('Obuna');
     await admin.press('Mijoz ma’lumoti');
     await admin.press('Yetkazish');
-    await admin.press('O‘chirib qo‘yish');
     const edited = await product('roblox:400-500-robux');
     assert.deepEqual(
+      // Products have no hide flag any more: an edited product stays active (isActive true).
       [edited.name, edited.priceVerified, edited.productType, edited.requiredFields[0], edited.isActive],
-      ['Robux 400/500', true, 'subscription', 'delivery_info', false],
+      ['Robux 400/500', true, 'subscription', 'delivery_info', true],
     );
     await admin.press('🗑 O‘chirish');
     await admin.press('Ha, o‘chirish');

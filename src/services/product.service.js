@@ -7,7 +7,8 @@ import { logAdminAction } from './admin-log.service.js';
 
 const NOT_FOUND = 'Mahsulot topilmadi yoki o‘chirilgan.';
 // The price is not here on purpose: it can only change through changePrice().
-const EDITABLE = ['name', 'amount', 'productType', 'requiredFields', 'isActive'];
+// Products are always visible: there is no hide/"yashirin" flag to toggle. (deleteProduct still soft-deletes.)
+const EDITABLE = ['name', 'amount', 'productType', 'requiredFields'];
 const catalogOrder = { productType: 1, price: 1, _id: 1 };
 
 export const listActiveProducts = (gameId, page) =>

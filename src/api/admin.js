@@ -306,7 +306,6 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
         if (!PRODUCT_TYPES.has(req.body.productType)) throw new AppError('Mahsulot turi noto‘g‘ri.');
         updates.productType = req.body.productType;
       }
-      if (req.body?.isActive !== undefined) updates.isActive = Boolean(req.body.isActive);
       for (const [field, value] of Object.entries(updates)) await updateProduct(id, field, value, adminId);
       res.json({ ok: true });
     }),
