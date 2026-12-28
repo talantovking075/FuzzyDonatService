@@ -300,6 +300,28 @@ body {
 .cart-btn .cart-r { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
 .cart-btn .cart-r .ic { width: 1em; height: 1em; }
 
+/* ---------- cart page ---------- */
+.cart-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.citem { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--glass-border); border-radius: 15px; padding: 12px; animation: rise 0.25s ease both; }
+.citem .pthumb { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; flex: none; background: rgba(255, 255, 255, 0.05); }
+.citem .pthumb img { width: 100%; height: 100%; object-fit: cover; }
+.citem .pthumb-empty { display: grid; place-items: center; color: var(--muted); }
+.citem .pthumb-empty .ic { width: 22px; height: 22px; }
+.citem-info { flex: 1; min-width: 0; }
+.citem-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.citem-meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.citem-line { font-size: 13px; color: var(--gold-soft); margin-top: 5px; }
+.citem-line b { color: var(--gold); font-weight: 800; }
+.citem-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.citem-del { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; cursor: pointer; background: transparent; border: 1px solid var(--glass-border); color: var(--muted); transition: transform 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
+.citem-del .ic { width: 15px; height: 15px; }
+.citem-del:active { transform: scale(0.92); color: #ff6b6b; border-color: rgba(255, 107, 107, 0.4); }
+.cart-summary { background: var(--card-strong); border: 1px solid var(--glass-border); border-radius: 15px; padding: 14px 16px; margin-bottom: 14px; }
+.cs-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
+.cs-row + .cs-row { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--glass-border); }
+.cs-total { color: var(--text); font-size: 15px; }
+.cs-total span:last-child { font-size: 20px; font-weight: 800; color: var(--gold); }
+
 /* ---------- bottom tab bar ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;

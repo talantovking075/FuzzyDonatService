@@ -402,27 +402,37 @@ function viewCart() {
     .map(
       ({ product, quantity }) => {
         const img = productImg(product.gameSlug, product);
-        const thumb = img ? `<div class="pthumb"><img src="${esc(img)}" alt="" loading="lazy" /></div>` : '';
+        const thumb = img
+          ? `<div class="pthumb"><img src="${esc(img)}" alt="" loading="lazy" /></div>`
+          : `<div class="pthumb pthumb-empty">${icon('cart')}</div>`;
         return `
-      <div class="product">
+      <div class="citem">
         ${thumb}
-        <div class="product-info">
-          <div class="product-name">${esc(product.name)}</div>
-          <div class="product-meta">${esc(product.gameName)} · ${esc(product.amount)} · ${money(product.price)}</div>
+        <div class="citem-info">
+          <div class="citem-name">${esc(product.name)}</div>
+          <div class="citem-meta">${esc(product.gameName)} · ${esc(product.amount)}</div>
+          <div class="citem-line">${money(product.price)} × ${quantity} = <b>${money(product.price * quantity)}</b></div>
         </div>
-        <div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${quantity}</span><button class="add" data-add="${product.id}">+</button></div>
+        <div class="citem-side">
+          <button class="citem-del" data-del="${product.id}" title="O‘chirish">${icon('trash')}</button>
+          <div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${quantity}</span><button class="add" data-add="${product.id}">+</button></div>
+        </div>
       </div>`;
       },
     )
     .join('');
   screen.innerHTML = `
-    <div class="section-title">Savat</div>
-    ${rows}
-    <div class="card"><div class="total"><span class="k">Jami</span><span class="v">${money(cartTotal())}</span></div></div>
-    <button class="btn" id="checkout">${icon('check')} Buyurtma berish</button>
+    <div class="page-title">${icon('cart')} Savat</div>
+    <div class="cart-list">${rows}</div>
+    <div class="cart-summary">
+      <div class="cs-row"><span>Mahsulotlar</span><span>${cartCount()} ta</span></div>
+      <div class="cs-row cs-total"><span>Jami</span><span>${money(cartTotal())}</span></div>
+    </div>
+    <button class="btn gold" id="checkout">${icon('check')} Buyurtma berish · ${money(cartTotal())}</button>
     <button class="btn ghost" id="addMore">${icon('plus')} Yana mahsulot qo‘shish</button>`;
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
+  screen.querySelectorAll('[data-del]').forEach((el) => el.addEventListener('click', () => { setQuantity(el.dataset.del, 0); viewCart(); }));
   document.getElementById('addMore').addEventListener('click', () => root({ name: 'catalog' }));
   document.getElementById('checkout').addEventListener('click', () => go({ name: 'checkout' }));
 }
