@@ -12,7 +12,8 @@
   let h = 0;
   let dpr = 1;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Cap at 1.5: a 2x canvas on a phone doubles the fill cost for no visible gain here.
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     w = canvas.width = Math.floor(window.innerWidth * dpr);
     h = canvas.height = Math.floor(window.innerHeight * dpr);
     canvas.style.width = window.innerWidth + 'px';
@@ -27,7 +28,7 @@
     ['#ffd765', '#d81f2a'],
     ['#ffb347', '#9c0f18'],
   ];
-  const COUNT = Math.max(9, Math.min(16, Math.round(window.innerWidth / 42)));
+  const COUNT = Math.max(6, Math.min(10, Math.round(window.innerWidth / 60)));
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   function spawn(top) {
@@ -60,8 +61,7 @@
     g.addColorStop(0, p.c0);
     g.addColorStop(1, p.c1);
     ctx.fillStyle = g;
-    ctx.shadowColor = p.c1;
-    ctx.shadowBlur = s;
+    // No shadowBlur: per-petal canvas blur is the single most expensive op on mobile GPUs.
     ctx.beginPath();
     ctx.moveTo(0, -s);
     ctx.bezierCurveTo(s * 0.78, -s * 0.6, s * 0.52, s * 0.62, 0, s);
@@ -72,10 +72,15 @@
   }
 
   let last = performance.now();
+  let drawn = last;
   let raf = 0;
   function frame(now) {
-    const dt = Math.min(2.5, (now - last) / 16.67);
+    raf = requestAnimationFrame(frame);
+    // Cap the canvas to ~30fps: at 60fps the extra repaints buy nothing visible but cost phone battery and frames.
+    if (now - drawn < 30) return;
+    const dt = Math.min(3.5, (now - last) / 16.67);
     last = now;
+    drawn = now;
     ctx.clearRect(0, 0, w, h);
     for (const p of petals) {
       p.phase += p.swaySpeed * dt;
@@ -85,7 +90,6 @@
       if (p.y - p.size > h) Object.assign(p, spawn(true));
       draw(p);
     }
-    raf = requestAnimationFrame(frame);
   }
 
   if (reduce) {

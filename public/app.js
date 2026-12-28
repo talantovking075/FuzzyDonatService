@@ -1199,6 +1199,9 @@ function confirmAction(message, run) {
   else if (window.confirm(message)) run();
 }
 
+// Which category sections are expanded in the admin catalog (kept across reloads so edits don't collapse it).
+const adminOpenCats = new Set();
+
 async function viewAdminProducts() {
   loading();
   let data;
@@ -1210,65 +1213,85 @@ async function viewAdminProducts() {
     return;
   }
   const meta = data.meta;
-  // Re-render the admin list and refresh the shop catalog cache so changes show in Do‘kon too.
+  const gameById = (id) => data.games.find((g) => g.id === id);
+  const prodById = (id) => data.games.flatMap((g) => g.products).find((p) => p.id === id);
+  // CRUD actions refetch (and refresh the shop cache); expand/collapse only re-paints from the same data.
   const reload = () => {
     refreshCatalog();
     viewAdminProducts();
   };
   const off = (active) => (active ? '' : ' <span class="off-badge">yashirin</span>');
-  const total = data.games.length;
-  const games = data.games
-    .map(
-      (g, i) => `
-      <div class="cat-block">
-        <div class="cat-head">
-          <div class="cat-title"><span class="cat-emoji">${esc(g.emoji || '')}</span>${esc(g.name)}${off(g.isActive)}</div>
-          <div class="cat-ops">
-            <button class="iconbtn" data-moveup="${i}"${i === 0 ? ' disabled' : ''}>${icon('chevronUp')}</button>
-            <button class="iconbtn" data-movedown="${i}"${i === total - 1 ? ' disabled' : ''}>${icon('chevronDown')}</button>
-            <button class="iconbtn" data-editgame="${g.id}">${icon('edit')}</button>
-            <button class="iconbtn danger" data-delgame="${g.id}">${icon('x')}</button>
-          </div>
-        </div>
-        ${g.products
-          .map(
-            (p) => `
-            <div class="product">
-              ${p.image ? `<div class="pthumb"><img src="${esc(p.image)}" alt="" loading="lazy" /></div>` : ''}
-              <div class="product-info">
-                <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}</div>
-                <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
-                <div class="product-price">${money(p.price)}</div>
+  const totalProducts = data.games.reduce((n, g) => n + g.products.length, 0);
+
+  const productRow = (p) => `
+    <div class="product">
+      ${p.image ? `<div class="pthumb"><img src="${esc(p.image)}" alt="" loading="lazy" /></div>` : ''}
+      <div class="product-info">
+        <div class="product-name">${esc(p.name)}${p.priceVerified ? '' : ` <span class="warn-dot">${icon('alert')}</span>`}</div>
+        <div class="product-meta">${esc(p.productTypeLabel)} · ${esc(p.amount)}</div>
+        <div class="product-price">${money(p.price)}</div>
+      </div>
+      <div class="product-ops">
+        <button class="iconbtn" data-img="${p.id}" title="Rasm">${icon('image')}</button>
+        <button class="iconbtn" data-price="${p.id}" title="Narx">${icon('wallet')}</button>
+        <button class="iconbtn" data-editprod="${p.id}">${icon('edit')}</button>
+        <button class="iconbtn danger" data-delprod="${p.id}">${icon('x')}</button>
+      </div>
+    </div>`;
+
+  function paint() {
+    const total = data.games.length;
+    const sections = data.games
+      .map((g, i) => {
+        const open = adminOpenCats.has(g.id);
+        const body = open
+          ? `<div class="cat-body">
+              <div class="cat-actions">
+                <button class="chipbtn" data-moveup="${i}"${i === 0 ? ' disabled' : ''}>${icon('chevronUp')} Yuqoriga</button>
+                <button class="chipbtn" data-movedown="${i}"${i === total - 1 ? ' disabled' : ''}>${icon('chevronDown')} Pastga</button>
+                <button class="chipbtn" data-editgame="${g.id}">${icon('edit')} Tahrir</button>
+                <button class="chipbtn danger" data-delgame="${g.id}">${icon('x')} O‘chirish</button>
               </div>
-              <div class="product-ops">
-                <button class="iconbtn" data-img="${p.id}" title="Rasm">${icon('image')}</button>
-                <button class="iconbtn" data-price="${p.id}" title="Narx">${icon('wallet')}</button>
-                <button class="iconbtn" data-editprod="${p.id}">${icon('edit')}</button>
-                <button class="iconbtn danger" data-delprod="${p.id}">${icon('x')}</button>
-              </div>
-            </div>`,
-          )
-          .join('')}
-        <button class="btn ghost sm addprod" data-addprod="${g.id}">${icon('plus')} Mahsulot qo‘shish</button>
-      </div>`,
-    )
-    .join('');
-  screen.innerHTML = `
-    <div class="page-title">${icon('box')} Katalog</div>
-    <button class="btn gold" id="addGame">${icon('plus')} Yangi kategoriya</button>
-    ${games || '<div class="empty">Kategoriya yo‘q.</div>'}`;
-  const gameById = (id) => data.games.find((g) => g.id === id);
-  const prodById = (id) => data.games.flatMap((g) => g.products).find((p) => p.id === id);
-  document.getElementById('addGame').onclick = () => adminAddGame(meta, reload);
-  screen.querySelectorAll('[data-moveup]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.moveup), -1, reload)));
-  screen.querySelectorAll('[data-movedown]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.movedown), 1, reload)));
-  screen.querySelectorAll('[data-editgame]').forEach((el) => (el.onclick = () => adminEditGame(gameById(el.dataset.editgame), meta, reload)));
-  screen.querySelectorAll('[data-delgame]').forEach((el) => (el.onclick = () => adminDeleteGame(gameById(el.dataset.delgame), reload)));
-  screen.querySelectorAll('[data-addprod]').forEach((el) => (el.onclick = () => adminAddProduct(gameById(el.dataset.addprod), meta, reload)));
-  screen.querySelectorAll('[data-editprod]').forEach((el) => (el.onclick = () => adminEditProduct(prodById(el.dataset.editprod), meta, reload)));
-  screen.querySelectorAll('[data-delprod]').forEach((el) => (el.onclick = () => adminDeleteProduct(prodById(el.dataset.delprod), reload)));
-  screen.querySelectorAll('[data-price]').forEach((el) => (el.onclick = () => adminEditPrice(prodById(el.dataset.price), reload)));
-  screen.querySelectorAll('[data-img]').forEach((el) => (el.onclick = () => adminUploadProductImage(prodById(el.dataset.img), reload)));
+              ${g.products.map(productRow).join('') || '<div class="cat-empty">Hali mahsulot yo‘q.</div>'}
+              <button class="btn ghost sm addprod" data-addprod="${g.id}">${icon('plus')} Mahsulot qo‘shish</button>
+            </div>`
+          : '';
+        return `
+      <div class="cat-sec${open ? ' open' : ''}">
+        <button class="cat-toggle" data-toggle="${g.id}">
+          <span class="cat-chevron">${icon('chevronDown')}</span>
+          <span class="cat-emoji">${esc(g.emoji || '')}</span>
+          <span class="cat-name">${esc(g.name)}${off(g.isActive)}</span>
+          <span class="cat-count">${g.products.length}</span>
+        </button>
+        ${body}
+      </div>`;
+      })
+      .join('');
+    screen.innerHTML = `
+      <div class="page-title">${icon('box')} Katalog</div>
+      <div class="cat-summary">${total} kategoriya · ${totalProducts} mahsulot</div>
+      <button class="btn gold" id="addGame">${icon('plus')} Yangi kategoriya</button>
+      <div class="cat-list">${sections || '<div class="empty">Kategoriya yo‘q.</div>'}</div>`;
+
+    document.getElementById('addGame').onclick = () => adminAddGame(meta, reload);
+    screen.querySelectorAll('[data-toggle]').forEach((el) => (el.onclick = () => {
+      const id = el.dataset.toggle;
+      if (adminOpenCats.has(id)) adminOpenCats.delete(id);
+      else adminOpenCats.add(id);
+      paint();
+    }));
+    screen.querySelectorAll('[data-moveup]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.moveup), -1, reload)));
+    screen.querySelectorAll('[data-movedown]').forEach((el) => (el.onclick = () => adminMoveGame(data.games, Number(el.dataset.movedown), 1, reload)));
+    screen.querySelectorAll('[data-editgame]').forEach((el) => (el.onclick = () => adminEditGame(gameById(el.dataset.editgame), meta, reload)));
+    screen.querySelectorAll('[data-delgame]').forEach((el) => (el.onclick = () => adminDeleteGame(gameById(el.dataset.delgame), reload)));
+    screen.querySelectorAll('[data-addprod]').forEach((el) => (el.onclick = () => adminAddProduct(gameById(el.dataset.addprod), meta, reload)));
+    screen.querySelectorAll('[data-editprod]').forEach((el) => (el.onclick = () => adminEditProduct(prodById(el.dataset.editprod), meta, reload)));
+    screen.querySelectorAll('[data-delprod]').forEach((el) => (el.onclick = () => adminDeleteProduct(prodById(el.dataset.delprod), reload)));
+    screen.querySelectorAll('[data-price]').forEach((el) => (el.onclick = () => adminEditPrice(prodById(el.dataset.price), reload)));
+    screen.querySelectorAll('[data-img]').forEach((el) => (el.onclick = () => adminUploadProductImage(prodById(el.dataset.img), reload)));
+  }
+  paint();
 }
 
 function fieldOptions(meta) {
