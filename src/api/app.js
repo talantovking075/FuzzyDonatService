@@ -70,6 +70,14 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     });
   };
 
+  // The Mini App must always see fresh data. Without this, Telegram's in-app WebView caches API GETs such as
+  // /catalog, so a product the admin added after the app was opened never showed up in the shop (the bot, which
+  // reads MongoDB directly, always showed it). The product-image route below opts its bytes back into caching.
+  router.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
   router.use((req, res, next) => {
     if (!isDatabaseReady()) return res.status(503).json({ error: 'Server tayyorlanmoqda. Birozdan so‘ng urinib ko‘ring.' });
     next();
