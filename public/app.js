@@ -1225,7 +1225,7 @@ function showForm(title, fields, onSubmit) {
       }
       if (f.type === 'textarea') return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<textarea id="${id}" rows="2" maxlength="${f.max || 500}">${esc(f.value || '')}</textarea></label>`;
       if (f.type === 'checkbox') return `<label class="fl fl-row" id="${flid}"${hide}><input type="checkbox" id="${id}"${f.value ? ' checked' : ''} /> ${esc(f.label)}</label>`;
-      return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<input id="${id}" type="text"${f.inputmode ? ` inputmode="${f.inputmode}"` : ''} value="${esc(f.value ?? '')}" maxlength="${f.max || 64}" placeholder="${esc(f.placeholder || '')}" /></label>`;
+      return `<label class="fl" id="${flid}"${hide}>${esc(f.label)}<input id="${id}" type="text"${f.inputmode ? ` inputmode="${f.inputmode}"` : ''} value="${esc(f.value ?? '')}" maxlength="${f.max || 64}" placeholder="${esc(f.placeholder || '')}" />${f.hint ? `<span class="fl-hint" id="h_${f.name}">${esc(f.hint)}</span>` : ''}</label>`;
     })
     .join('');
   overlay.innerHTML = `
@@ -1238,11 +1238,11 @@ function showForm(title, fields, onSubmit) {
       </div>
     </div>`;
   document.body.appendChild(overlay);
-  // Reactive fields: a select with f.onChange(value, overlay) can show/hide or prefill other fields.
+  // Reactive fields: f.onChange(value, overlay) can show/hide or prefill other fields, or update a hint.
   for (const f of fields) {
     if (!f.onChange) continue;
     const el = overlay.querySelector(`#f_${f.name}`);
-    el.addEventListener('change', () => f.onChange(el.value, overlay));
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => f.onChange(el.value, overlay));
     f.onChange(el.value, overlay);
   }
   const close = () => overlay.remove();
@@ -1527,24 +1527,67 @@ function adminDeleteGame(game, reload) {
   });
 }
 
+/** The most frequent value of a list, or undefined. */
+const mostCommon = (values) => [...new Set(values)].sort((x, y) => values.filter((v) => v === y).length - values.filter((v) => v === x).length)[0];
+
+/**
+ * Names a new product from the one thing the admin types. A bare number gets the unit the category already uses
+ * ("80" → "80 Gems"), or the category's name while it has none; a text such as "Brawl Pass" is the name itself.
+ */
+function nameProduct(game, typed, productType) {
+  const text = typed.trim().replace(/\s+/g, ' ');
+  if (!text) return null;
+  if (/^[\d.,/ ]+$/.test(text)) {
+    const amount = text.replace(/ /g, '');
+    const unit = mostCommon(game.products.map((p) => p.name.match(/^[\d.,/ ]+(\D.*)$/)?.[1].trim()).filter(Boolean));
+    const name = unit ? `${amount} ${unit}` : `${game.name} ${amount}`;
+    return { name, amount: productType === 'subscription' ? name.slice(0, 32) : amount };
+  }
+  const number = text.match(/^\d[\d.,/ ]*/)?.[0].replace(/ /g, '');
+  if (productType === 'pass' || !number) return { name: text, amount: '1' };
+  return { name: text, amount: (productType === 'subscription' ? text : number).slice(0, 32) };
+}
+
 /** Without a category (opened from the grid) the form asks for it first, and the new product's category opens after saving. */
 function adminAddProduct(game, { games, meta }, reload) {
+  const HINT = 'Nomi avtomatik qo‘yiladi. Pass bo‘lsa, nomini yozing: Brawl Pass';
+  const typeOf = (g) => mostCommon(g.products.map((p) => p.productType)) ?? 'currency';
+  const chosen = (overlay) => game ?? games.find((g) => g.id === overlay.querySelector('#f_gameId').value);
+  // Shows the name customers will see while the admin is typing.
+  const preview = (overlay) => {
+    const result = nameProduct(chosen(overlay), overlay.querySelector('#f_amount').value, overlay.querySelector('#f_productType').value);
+    const hint = overlay.querySelector('#h_amount');
+    hint.textContent = result ? `Do‘konda: ${result.name}` : HINT;
+    hint.classList.toggle('on', Boolean(result));
+  };
+  const pickGame = {
+    name: 'gameId',
+    label: 'Kategoriya',
+    type: 'select',
+    options: games.map((g) => ({ value: g.id, label: `${g.emoji} ${g.name}` })),
+    value: games[0]?.id,
+    onChange: (_, overlay) => {
+      overlay.querySelector('#f_productType').value = typeOf(chosen(overlay));
+      preview(overlay);
+    },
+  };
   showForm(
     game ? `Yangi mahsulot — ${game.name}` : 'Yangi mahsulot',
     [
-      ...(game ? [] : [{ name: 'gameId', label: 'Kategoriya', type: 'select', options: games.map((g) => ({ value: g.id, label: `${g.emoji} ${g.name}` })), value: games[0].id }]),
-      { name: 'name', label: 'Nomi', max: 64, placeholder: 'Masalan: 800 Robux' },
-      { name: 'amount', label: 'Miqdor', max: 32, placeholder: 'Masalan: 800' },
+      ...(game ? [] : [pickGame]),
+      { name: 'amount', label: 'Miqdor', max: 64, placeholder: 'Masalan: 800', hint: HINT, onChange: (_, overlay) => preview(overlay) },
       { name: 'price', label: 'Narx (so‘m)', inputmode: 'numeric', max: 12, placeholder: '59000' },
-      { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: 'currency' },
+      { name: 'productType', label: 'Turi', type: 'select', options: meta.productTypes, value: typeOf(game ?? games[0]), onChange: (_, overlay) => preview(overlay) },
     ],
     async (v) => {
+      const target = game ?? games.find((g) => g.id === v.gameId);
+      const named = nameProduct(target, v.amount, v.productType);
       const price = parseInt(String(v.price).replace(/\D/g, ''), 10);
-      if (!v.name || !v.amount) return fail('Nom va miqdor kerak.') ?? false;
+      if (!named) return fail('Miqdorni yozing.') ?? false;
       if (!Number.isInteger(price) || price < 1) return fail('Narx noto‘g‘ri.') ?? false;
-      await api('/admin/products', { method: 'POST', json: { gameId: game?.id ?? v.gameId, name: v.name, amount: v.amount, price, productType: v.productType } });
-      toast('✅ Mahsulot qo‘shildi.');
-      if (!game) state.stack.push({ name: 'adminGame', gameId: v.gameId });
+      await api('/admin/products', { method: 'POST', json: { gameId: target.id, ...named, price, productType: v.productType } });
+      toast(`✅ ${named.name} qo‘shildi.`);
+      if (!game) state.stack.push({ name: 'adminGame', gameId: target.id });
       reload();
     },
   );

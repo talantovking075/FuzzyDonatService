@@ -507,6 +507,8 @@ a.btn { text-decoration: none; }
 }
 .fl textarea { resize: vertical; }
 .fl input:focus, .fl select:focus, .fl textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242, 180, 0, 0.14); }
+.fl-hint { display: block; margin-top: 7px; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.fl-hint.on { color: var(--gold); font-weight: 700; }
 .fl.fl-row { display: flex; align-items: center; gap: 10px; }
 .fl.fl-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
 .form-actions { display: flex; gap: 10px; margin-top: 4px; }
