@@ -265,7 +265,7 @@ function viewCatalog() {
     screen.innerHTML = `<div class="empty"><div class="big">${icon('bag', 'big-ic')}</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>`;
     return;
   }
-  screen.innerHTML = `<div class="section-title">Populyar o‘yinlar</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
+  screen.innerHTML = `<div class="section-title">Kategoriyalar</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
   screen.querySelectorAll('[data-game]').forEach((el) => el.addEventListener('click', () => go({ name: 'game', gameId: el.dataset.game })));
   bindCartBar();
 }
