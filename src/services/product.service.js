@@ -45,26 +45,50 @@ export async function getProduct(id) {
   return product;
 }
 
-export async function createProduct({ gameId, name, amount, price, productType }, adminId) {
+/** Adds one product to a category inside a transaction, with its AdminLog record. */
+async function insertProduct(game, { name, amount, price, productType }, adminId, session) {
+  const [product] = await Product.create(
+    [{ gameId: game._id, name, amount, price, productType, requiredFields: game.defaultRequiredFields, priceVerified: true }],
+    { session },
+  );
+  await logAdminAction(
+    {
+      adminId,
+      action: 'product.create',
+      targetType: 'Product',
+      targetId: product.id,
+      targetLabel: `${game.name} / ${name}`,
+      newValue: { name, amount, price },
+    },
+    session,
+  );
+  return product;
+}
+
+async function gameForNewProduct(gameId, session) {
+  const game = await Game.findOne({ _id: gameId, deletedAt: null }).session(session);
+  if (!game) throw new AppError('Kategoriya topilmadi yoki o‘chirilgan.');
+  return game;
+}
+
+export async function createProduct({ gameId, ...data }, adminId) {
+  return withTransaction(async (session) => insertProduct(await gameForNewProduct(gameId, session), data, adminId, session));
+}
+
+const nameKey = (name) => name.toLowerCase();
+
+/** Adds a whole list or nothing at all. A name the category already has is refused, so a list sent twice adds nothing twice. */
+export async function createProducts({ gameId, items }, adminId) {
   return withTransaction(async (session) => {
-    const game = await Game.findOne({ _id: gameId, deletedAt: null }).session(session);
-    if (!game) throw new AppError('Kategoriya topilmadi yoki o‘chirilgan.');
-    const [product] = await Product.create(
-      [{ gameId, name, amount, price, productType, requiredFields: game.defaultRequiredFields, priceVerified: true }],
-      { session },
-    );
-    await logAdminAction(
-      {
-        adminId,
-        action: 'product.create',
-        targetType: 'Product',
-        targetId: product.id,
-        targetLabel: `${game.name} / ${name}`,
-        newValue: { name, amount, price },
-      },
-      session,
-    );
-    return product;
+    const game = await gameForNewProduct(gameId, session);
+    const taken = new Set((await Product.find({ gameId, deletedAt: null }, 'name').session(session)).map((product) => nameKey(product.name)));
+    const products = [];
+    for (const item of items) {
+      if (taken.has(nameKey(item.name))) throw new AppError(`«${item.name}» bu kategoriyada allaqachon bor.`);
+      taken.add(nameKey(item.name));
+      products.push(await insertProduct(game, item, adminId, session));
+    }
+    return products;
   });
 }
 

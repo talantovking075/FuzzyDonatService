@@ -9,7 +9,7 @@ import {
   rejectPayment,
 } from '../services/order.service.js';
 import { createGame, deleteGame, listAllGames, reorderGames, updateGame } from '../services/game.service.js';
-import { changePrice, createProduct, deleteProduct, deleteProductImage, listAllProducts, setProductImage, updateProduct } from '../services/product.service.js';
+import { changePrice, createProduct, createProducts, deleteProduct, deleteProductImage, listAllProducts, setProductImage, updateProduct } from '../services/product.service.js';
 import { getStatistics } from '../services/statistics.service.js';
 import { countBanned, getCustomer, listCustomers, setBanned } from '../services/user.service.js';
 import { getCustomerSummary } from '../services/order.service.js';
@@ -27,6 +27,7 @@ import {
   serializeAdminProduct,
 } from './serialize.js';
 
+const MAX_LIST_ITEMS = 50;
 const PRODUCT_TYPES = new Set(Object.keys(PRODUCT_TYPE_LABEL));
 const FIELD_KEYS = new Set(CUSTOMER_FIELD_KEYS);
 
@@ -45,6 +46,16 @@ function priceOf(value) {
     throw new AppError(`Narx 1 so‘mdan ${MAX_PRICE.toLocaleString('ru-RU')} so‘mgacha butun son bo‘lsin.`);
   }
   return price;
+}
+
+/** The checked fields of a new product. */
+function newProductOf(body) {
+  const name = text(body?.name, { label: 'Nom', max: 64 });
+  const amount = text(body?.amount, { label: 'Miqdor', max: 32 });
+  const price = priceOf(body?.price);
+  const productType = String(body?.productType ?? 'currency');
+  if (!PRODUCT_TYPES.has(productType)) throw new AppError('Mahsulot turi noto‘g‘ri.');
+  return { name, amount, price, productType };
 }
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
@@ -273,13 +284,23 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
     route(async (req, res) => {
       guard(req);
       const gameId = requireId(req.body?.gameId);
-      const name = text(req.body?.name, { label: 'Nom', max: 64 });
-      const amount = text(req.body?.amount, { label: 'Miqdor', max: 32 });
-      const price = priceOf(req.body?.price);
-      const productType = String(req.body?.productType ?? 'currency');
-      if (!PRODUCT_TYPES.has(productType)) throw new AppError('Mahsulot turi noto‘g‘ri.');
-      const product = await createProduct({ gameId, name, amount, price, productType }, adminId);
+      const product = await createProduct({ gameId, ...newProductOf(req.body) }, adminId);
       res.json({ product: serializeAdminProduct(product) });
+    }),
+  );
+
+  // Create a list of products in a category: all of them or none. Registered before /products/:id.
+  router.post(
+    '/products/list',
+    express.json({ limit: '32kb' }),
+    route(async (req, res) => {
+      guard(req);
+      const gameId = requireId(req.body?.gameId);
+      const items = req.body?.items;
+      if (!Array.isArray(items) || items.length === 0) throw new AppError('Ro‘yxat bo‘sh.');
+      if (items.length > MAX_LIST_ITEMS) throw new AppError(`Bir martada ${MAX_LIST_ITEMS} tagacha mahsulot qo‘shing.`);
+      const products = await createProducts({ gameId, items: items.map(newProductOf) }, adminId);
+      res.json({ products: products.map(serializeAdminProduct) });
     }),
   );
 

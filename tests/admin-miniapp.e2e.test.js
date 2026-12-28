@@ -236,6 +236,37 @@ if (!skip) {
     assert.equal((await asAdmin(`/api/admin/games/${game.id}`, { method: 'DELETE' })).status, 200);
   });
 
+  test('the admin adds a list of products: all of them or none', async () => {
+    const game = (await asAdmin('/api/admin/games', { method: 'POST', body: { name: 'List Game', emoji: '🔥', requiredField: 'game_id' } })).data.game;
+    const send = (items, as = asAdmin) => as('/api/admin/products/list', { method: 'POST', body: { gameId: game.id, items } });
+    const names = async () => (await asAdmin('/api/admin/products')).data.games.find((g) => g.id === game.id).products.map((p) => p.name);
+    const item = (n) => ({ name: `${n} Almaz`, amount: String(n), price: n * 100, productType: 'currency' });
+
+    const added = await send([item(100), item(310), { name: 'Elite Pass', amount: '1', price: 50_000, productType: 'pass' }]);
+    assert.equal(added.status, 200, JSON.stringify(added.data));
+    assert.deepEqual(added.data.products.map((p) => [p.name, p.price, p.requiredFields[0]]), [['100 Almaz', 10_000, 'game_id'], ['310 Almaz', 31_000, 'game_id'], ['Elite Pass', 50_000, 'game_id']]);
+    const before = await names();
+    assert.equal(before.length, 3);
+
+    for (const [why, items] of [
+      ['a name that already exists', [item(520), { ...item(100), name: '100 almaz' }]],
+      ['the same name twice', [item(520), item(520)]],
+      ['a wrong price', [item(520), { ...item(1060), price: 0 }]],
+      ['an unknown type', [item(520), { ...item(1060), productType: 'x' }]],
+      ['an empty list', []],
+      ['too many', Array.from({ length: 51 }, (_, i) => item(1000 + i))],
+      ['no list', undefined],
+    ]) {
+      assert.equal((await send(items)).status, 400, why);
+      assert.deepEqual(await names(), before, `${why} must add nothing`);
+    }
+    assert.equal((await send([item(520)], asCustomer)).status, 400, 'customers are refused');
+    const most = await send(Array.from({ length: 50 }, (_, i) => item(1000 + i)));
+    assert.equal(most.status, 200, JSON.stringify(most.data));
+    assert.equal((await names()).length, 53);
+    assert.equal((await asAdmin(`/api/admin/games/${game.id}`, { method: 'DELETE' })).status, 200);
+  });
+
   test('the admin lists, bans and unbans a customer', async () => {
     const list = await asAdmin('/api/admin/customers?page=1');
     assert.equal(list.status, 200);

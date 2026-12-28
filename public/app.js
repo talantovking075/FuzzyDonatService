@@ -1209,7 +1209,7 @@ async function adminBanCustomer(cust, reload) {
 }
 
 /** A small modal form overlay. Telegram's WebApp has no multi-field popup, so we render our own. */
-function showForm(title, fields, onSubmit) {
+function showForm(title, fields, onSubmit, link) {
   const overlay = document.createElement('div');
   overlay.className = 'form-overlay';
   const body = fields
@@ -1236,6 +1236,7 @@ function showForm(title, fields, onSubmit) {
         <button class="btn secondary" data-cancel>${icon('x')} Bekor</button>
         <button class="btn gold" data-save>${icon('check')} Saqlash</button>
       </div>
+      ${link ? `<button class="btn ghost form-link" data-link>${esc(link.label)}</button>` : ''}
     </div>`;
   document.body.appendChild(overlay);
   // Reactive fields: f.onChange(value, overlay) can show/hide or prefill other fields, or update a hint.
@@ -1247,6 +1248,12 @@ function showForm(title, fields, onSubmit) {
   }
   const close = () => overlay.remove();
   overlay.querySelector('[data-cancel]').onclick = close;
+  if (link) {
+    overlay.querySelector('[data-link]').onclick = () => {
+      close();
+      link.run(overlay);
+    };
+  }
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) close();
   });
@@ -1590,7 +1597,104 @@ function adminAddProduct(game, { games, meta }, reload) {
       if (!game) state.stack.push({ name: 'adminGame', gameId: target.id });
       reload();
     },
+    { label: 'Ro‘yxat bilan qo‘shish', run: (overlay) => adminAddList(chosen(overlay), reload) },
   );
+}
+
+const LIST_MAX = 50; // the server's limit (MAX_LIST_ITEMS)
+const PRICE = '\\d+|\\d{1,3}(?:[ .,]\\d{3})+'; // 12000, 12 000, 12.000 — but not 12.5 or 12k, which could be misread
+
+/** Splits "100 Almaz - 12 000" into what is sold and its price, or returns null when that is not certain. */
+function splitListLine(line) {
+  const text = line
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .replace(/^\d{1,2}\) /, '') // "1) 100 Almaz"
+    .replace(/ ?(so.?m|sum|uzs|сум|сўм)\.?$/iu, '')
+    .trim();
+  const match = text.match(new RegExp(`^(.+?) ?[-–—=:] ?(${PRICE})$`)) ?? text.match(new RegExp(`^(.*[^\\d ]) (${PRICE})$`));
+  return match && { what: match[1].trim(), price: Number(match[2].replace(/\D/g, '')) };
+}
+
+/** Reads the pasted list: one entry per line with the product to create, or a note on why it is not. */
+function parseProductList(game, value) {
+  const lines = value.split('\n').map((line) => line.trim()).filter(Boolean);
+  const split = lines.map(splitListLine);
+  const isPass = (what) => /\bpass\b/i.test(what);
+  const type = mostCommon(game.products.map((p) => p.productType).filter((t) => t !== 'pass')) ?? 'currency';
+  // "100 Almaz" on one line also gives the unit for the lines that only have a number.
+  const named = split.filter((s) => s && !isPass(s.what)).map((s) => ({ name: s.what }));
+  const known = { ...game, products: [...game.products, ...named] };
+  const taken = new Set(game.products.map((p) => p.name.toLowerCase()));
+  return lines.map((line, i) => {
+    if (!split[i]) return { line, error: 'Namuna: 100 - 12 000' };
+    const productType = isPass(split[i].what) ? 'pass' : type;
+    const item = { ...nameProduct(known, split[i].what, productType), price: split[i].price, productType };
+    if (item.price < 1) return { line, error: 'Narx noto‘g‘ri' };
+    if (item.name.length > 64) return { line, error: 'Nomi juda uzun' };
+    const key = item.name.toLowerCase();
+    if (taken.has(key)) return { line, item, skip: true };
+    taken.add(key);
+    return { line, item };
+  });
+}
+
+/** Adds many products to one category from a typed or pasted list. The result is shown before anything is saved. */
+function adminAddList(game, reload) {
+  const overlay = document.createElement('div');
+  overlay.className = 'form-overlay';
+  overlay.innerHTML = `
+    <div class="form-card">
+      <div class="form-title">Ro‘yxat bilan qo‘shish — ${esc(game.name)}</div>
+      <label class="fl">Har qatorga bittadan: miqdor - narx
+        <textarea id="listText" rows="6" placeholder="100 - 12 000&#10;310 - 35 000&#10;520 - 58 000"></textarea>
+      </label>
+      <div class="list-preview" id="listPreview"></div>
+      <div class="form-actions">
+        <button class="btn secondary" data-cancel>${icon('x')} Bekor</button>
+        <button class="btn gold" data-save></button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const input = overlay.querySelector('#listText');
+  const saveBtn = overlay.querySelector('[data-save]');
+  let items = [];
+  const paint = () => {
+    const rows = parseProductList(game, input.value);
+    const errors = rows.filter((r) => r.error).length;
+    items = rows.filter((r) => r.item && !r.skip).map((r) => r.item);
+    const tooMany = items.length > LIST_MAX;
+    overlay.querySelector('#listPreview').innerHTML =
+      (tooMany ? `<div class="lrow bad"><span>Bir martada ${LIST_MAX} tagacha mahsulot qo‘shing</span></div>` : '') +
+      rows
+        .map((r) =>
+          r.error
+            ? `<div class="lrow bad"><span>${esc(r.line)}</span><span>${esc(r.error)}</span></div>`
+            : `<div class="lrow${r.skip ? ' skip' : ''}"><span>${esc(r.item.name)}</span><b>${r.skip ? 'allaqachon bor' : money(r.item.price)}</b></div>`,
+        )
+        .join('');
+    saveBtn.disabled = errors > 0 || items.length === 0 || tooMany;
+    saveBtn.innerHTML = errors > 0 ? 'Xatoni tuzating' : `${icon('check')} Saqlash${items.length ? ` (${items.length} ta)` : ''}`;
+  };
+  input.addEventListener('input', paint);
+  overlay.querySelector('[data-cancel]').onclick = () => overlay.remove();
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    try {
+      const { products } = await api('/admin/products/list', { method: 'POST', json: { gameId: game.id, items } });
+      overlay.remove();
+      toast(`✅ ${products.length} ta mahsulot qo‘shildi.`);
+      const top = state.stack[state.stack.length - 1];
+      if (top.name === 'adminProducts') state.stack.push({ name: 'adminGame', gameId: game.id });
+      reload();
+    } catch (error) {
+      saveBtn.disabled = false;
+      adminError(error);
+    }
+  };
+  paint();
+  input.focus();
 }
 
 function adminEditProduct(product, meta, reload) {
