@@ -18,18 +18,12 @@ import { registerUser } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
 import { verifyInitData } from '../utils/initData.js';
 import { logger } from '../utils/logger.js';
+import { collectPages, pageFromQuery, pageInfo } from '../utils/paginate.js';
 import { createAdminRouter } from './admin.js';
 import { fieldMeta, serializeGame, serializeOrder } from './serialize.js';
 
 /** Every active product of a category, following the catalog's own pagination. */
-async function allActiveProducts(gameId) {
-  const items = [];
-  for (let page = 1; ; page += 1) {
-    const result = await listActiveProducts(gameId, page);
-    items.push(...result.items);
-    if (page >= result.pages || result.items.length === 0) return items;
-  }
-}
+const allActiveProducts = (gameId) => collectPages((page) => listActiveProducts(gameId, page));
 
 const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
 const RECEIPT_TYPES = { 'image/jpeg': 'photo', 'image/png': 'photo', 'image/webp': 'photo', 'application/pdf': 'document' };
@@ -165,9 +159,8 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
   router.get(
     '/orders',
     route(async (req, res) => {
-      const page = Math.max(1, Number(req.query.page) || 1);
-      const result = await listCustomerOrders(req.user._id, page);
-      res.json({ orders: result.items.map(serializeOrder), page: result.page, pages: result.pages, total: result.total });
+      const result = await listCustomerOrders(req.user._id, pageFromQuery(req.query.page));
+      res.json({ orders: result.items.map(serializeOrder), ...pageInfo(result) });
     }),
   );
 
@@ -241,7 +234,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
             : await telegram.sendDocument(req.user.telegramId, { ...file, filename: 'chek.pdf' }, { caption });
       } catch (error) {
         logger.warn('Mini App receipt upload could not be delivered', { order: order.orderNumber, reason: error.message });
-        throw new AppError('Chekni yuklab bo‘lmadi. Botni oching va chekni chatга yuboring.');
+        throw new AppError('Chekni yuklab bo‘lmadi. Botni oching va chekni chatga yuboring.');
       }
       const sent = kind === 'photo' ? message.photo.at(-1) : message.document;
       const proof = { kind, fileId: sent.file_id, fileUniqueId: sent.file_unique_id };

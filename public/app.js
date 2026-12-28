@@ -230,7 +230,15 @@ function updateTabbar(name) {
   document.querySelectorAll('.tab-item').forEach((el) => el.classList.toggle('active', el.dataset.tab === active));
 }
 
+// Bumped on every render. An async view checks it after loading, so a slow answer never paints over a newer screen.
+let renderRun = 0;
+function staleCheck() {
+  const run = renderRun;
+  return () => run !== renderRun;
+}
+
 function render() {
+  renderRun += 1;
   const view = state.stack[state.stack.length - 1];
   if (tg?.BackButton) state.stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   updateTabbar(view.name);
@@ -334,14 +342,17 @@ function viewGame(view) {
 
 async function viewProfile() {
   loading();
+  const stale = staleCheck();
   let data;
   try {
     data = await api('/profile');
   } catch (error) {
+    if (stale()) return;
     fail(error.message);
     screen.innerHTML = '<div class="empty">Profilni yuklab bo‘lmadi.</div>';
     return;
   }
+  if (stale()) return;
   const u = data.user;
   const name = esc(u.firstName || 'Mijoz');
   const initial = esc((u.firstName || 'F').trim().charAt(0).toUpperCase());
@@ -565,10 +576,12 @@ async function uploadReceipt(orderId, fileObj, btn) {
   }
 }
 
-async function viewOrders() {
+async function viewOrders(view) {
   loading();
+  const stale = staleCheck();
   try {
-    const { orders } = await api('/orders?page=1');
+    const { orders, page, pages } = await api(`/orders?page=${view.page || 1}`);
+    if (stale()) return;
     if (orders.length === 0) {
       screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Xaridni boshlash</button>`;
       document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
@@ -584,9 +597,19 @@ async function viewOrders() {
             <span class="badge" style="background:${statusColor(o.status)}1f;color:${statusColor(o.status)}">${esc(o.statusLabel)}</span>
           </div>`,
         )
-        .join('');
+        .join('') +
+      (pages > 1
+        ? `<div class="pager">
+          <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>← Oldingi</button>
+          <span class="pager-info">${page}/${pages}</span>
+          <button class="btn ghost" id="nextPage" ${page >= pages ? 'disabled' : ''}>Keyingi →</button>
+        </div>`
+        : '');
     screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'order', orderId: el.dataset.order })));
+    document.getElementById('prevPage')?.addEventListener('click', () => replace({ name: 'orders', page: page - 1 }));
+    document.getElementById('nextPage')?.addEventListener('click', () => replace({ name: 'orders', page: page + 1 }));
   } catch (error) {
+    if (stale()) return;
     fail(error.message);
     screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
   }
@@ -598,6 +621,7 @@ function statusColor(status) {
 
 async function viewOrder(view) {
   loading();
+  const stale = staleCheck();
   let order;
   let paymentDetails = null;
   try {
@@ -605,9 +629,11 @@ async function viewOrder(view) {
     order = data.order;
     paymentDetails = data.paymentDetails;
   } catch (error) {
+    if (stale()) return;
     fail(error.message);
     return back();
   }
+  if (stale()) return;
   const items = order.items
     .map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`)
     .join('');
@@ -818,14 +844,17 @@ function statCard(iconName, value, label) {
 
 async function viewAdminHome() {
   loading();
+  const stale = staleCheck();
   let data;
   try {
     data = await api('/admin/stats');
   } catch (error) {
+    if (stale()) return;
     adminError(error);
     screen.innerHTML = '<div class="empty">Statistikani yuklab bo‘lmadi.</div>';
     return;
   }
+  if (stale()) return;
   const s = data.stats;
   screen.innerHTML = `
     <div class="page-title">${icon('shield')} Admin panel</div>
@@ -856,16 +885,19 @@ async function viewAdminHome() {
 
 async function viewAdminOrders(view) {
   loading();
+  const stale = staleCheck();
   const status = view.status || 'all';
   const page = view.page || 1;
   let data;
   try {
     data = await api(`/admin/orders?status=${encodeURIComponent(status)}&page=${page}`);
   } catch (error) {
+    if (stale()) return;
     adminError(error);
     screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
     return;
   }
+  if (stale()) return;
   const counts = data.counts || {};
   const chips = ADMIN_STATUS_FILTERS.map((f) => {
     const n = f.key === 'all' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[f.key] ?? 0;
@@ -905,13 +937,16 @@ async function viewAdminOrders(view) {
 
 async function viewAdminOrder(view) {
   loading();
+  const stale = staleCheck();
   let order;
   try {
     order = (await api(`/admin/orders/${view.orderId}`)).order;
   } catch (error) {
+    if (stale()) return;
     adminError(error);
     return back();
   }
+  if (stale()) return;
   const a = order.actions;
   const items = order.items.map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`).join('');
   const info = order.customerInfo.map((c) => `<div class="row"><span class="k">${esc(c.label)}</span><span class="v">${esc(c.value)}</span></div>`).join('');
@@ -1125,16 +1160,30 @@ async function adminViewReceipt(orderId) {
   toast('Chek yuklanmoqda...');
   try {
     const blob = await apiBlob(`/admin/orders/${orderId}/receipt`);
-    showImageOverlay(URL.createObjectURL(blob));
+    // Telegram serves files without a useful type, so a PDF is recognized by its first bytes.
+    const isPdf = (await blob.slice(0, 5).text()) === '%PDF-';
+    if (isPdf) showPdfOverlay(URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })));
+    else showImageOverlay(URL.createObjectURL(blob));
   } catch (error) {
     adminError(error, 'Chekni ko‘rib bo‘lmadi.');
   }
 }
 
 function showImageOverlay(url) {
+  showOverlay(`<img src="${url}" alt="" />`);
+}
+
+// A PDF cannot be shown in an <img>. Not every Telegram app opens files from the Mini App, so the chat is named too.
+function showPdfOverlay(url) {
+  showOverlay(`
+    <div class="card">Chek PDF ko‘rinishida yuborilgan. Fayl ochilmasa, uni bot chatidagi buyurtma xabaridan oching.</div>
+    <a class="btn gold" href="${url}" target="_blank" download="chek.pdf">${icon('receipt')} PDF chekni ochish</a>`);
+}
+
+function showOverlay(content) {
   const overlay = document.createElement('div');
   overlay.className = 'img-overlay';
-  overlay.innerHTML = `<div class="img-overlay-inner"><img src="${url}" alt="" /><button class="btn secondary" id="closeOverlay">${icon('x')} Yopish</button></div>`;
+  overlay.innerHTML = `<div class="img-overlay-inner">${content}<button class="btn secondary" id="closeOverlay">${icon('x')} Yopish</button></div>`;
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.id === 'closeOverlay' || e.target.closest('#closeOverlay')) overlay.remove();
   });
@@ -1226,21 +1275,25 @@ const adminOpenCats = new Set();
 
 async function viewAdminProducts() {
   loading();
+  const stale = staleCheck();
   let data;
   try {
     data = await api('/admin/products');
   } catch (error) {
+    if (stale()) return;
     adminError(error);
     screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
     return;
   }
+  if (stale()) return;
   const meta = data.meta;
   const gameById = (id) => data.games.find((g) => g.id === id);
   const prodById = (id) => data.games.flatMap((g) => g.products).find((p) => p.id === id);
   // CRUD actions refetch (and refresh the shop cache); expand/collapse only re-paints from the same data.
   const reload = () => {
     refreshCatalog();
-    viewAdminProducts();
+    // The admin may already be on another screen when the change is saved.
+    if (state.stack[state.stack.length - 1]?.name === 'adminProducts') render();
   };
   const off = (active) => (active ? '' : ' <span class="off-badge">yashirin</span>');
   const totalProducts = data.games.reduce((n, g) => n + g.products.length, 0);
@@ -1469,6 +1522,35 @@ function adminEditProduct(product, meta, reload) {
   );
 }
 
+const PHOTO_MAX_BYTES = 1_500_000; // the server's limit (MAX_IMAGE_BYTES)
+const PHOTO_MAX_SIDE = 1200;
+
+/** Phone photos are larger than the server accepts: scales such a photo down to a JPEG. Small files stay as they are. */
+async function shrinkPhoto(file) {
+  if (file.size <= PHOTO_MAX_BYTES) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; // JPEG has no transparency
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob || blob.size > PHOTO_MAX_BYTES) throw new Error('too large');
+    return blob;
+  } catch {
+    throw new Error('Rasmni tayyorlab bo‘lmadi. Boshqa rasm tanlang.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 // Opens a file picker and uploads the chosen photo for a product (raw bytes, like the receipt upload).
 function adminUploadProductImage(product, reload) {
   if (!product) return;
@@ -1478,11 +1560,11 @@ function adminUploadProductImage(product, reload) {
   input.onchange = async () => {
     const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return fail('Rasm hajmi 2MB dan oshmasligi kerak.');
     try {
       toast('Rasm yuklanmoqda...');
-      const buffer = await file.arrayBuffer();
-      await api(`/admin/products/${product.id}/image`, { method: 'POST', raw: buffer, rawType: file.type || 'image/jpeg' });
+      const photo = await shrinkPhoto(file);
+      const buffer = await photo.arrayBuffer();
+      await api(`/admin/products/${product.id}/image`, { method: 'POST', raw: buffer, rawType: photo.type || 'image/jpeg' });
       toast('✅ Rasm qo‘shildi.');
       reload();
     } catch (error) {
@@ -1523,16 +1605,19 @@ function adminEditPrice(product, reload) {
 
 async function viewAdminCustomers(view) {
   loading();
+  const stale = staleCheck();
   const page = view.page || 1;
   const banned = Boolean(view.banned);
   let data;
   try {
     data = await api(`/admin/customers?page=${page}${banned ? '&banned=1' : ''}`);
   } catch (error) {
+    if (stale()) return;
     adminError(error);
     screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
     return;
   }
+  if (stale()) return;
   const rows = data.customers.length
     ? data.customers
         .map(
@@ -1573,12 +1658,15 @@ async function viewAdminCustomers(view) {
 
 async function viewAdminBroadcast() {
   loading();
+  const stale = staleCheck();
   let recipients = 0;
   try {
     recipients = (await api('/admin/broadcast')).recipients;
   } catch (error) {
+    if (stale()) return;
     adminError(error);
   }
+  if (stale()) return;
   screen.innerHTML = `
     <div class="page-title">${icon('megaphone')} Xabar tarqatish</div>
     <div class="notice info">Xabar barcha mijozlarga (${recipients} ta) yuboriladi. Matnni yozing.</div>

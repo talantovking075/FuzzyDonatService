@@ -221,6 +221,21 @@ if (!skip) {
     assert.equal((await asCustomer('/api/catalog')).data.games[0].id, reordered[0], 'the shop reflects it');
   });
 
+  test('a category with more than one page of products is listed completely, each product once', async () => {
+    const game = (await asAdmin('/api/admin/games', { method: 'POST', body: { name: 'Many Products', emoji: '🔥', requiredField: 'game_id' } })).data.game;
+    const expected = [];
+    for (let i = 1; i <= 21; i += 1) {
+      const created = await asAdmin('/api/admin/products', { method: 'POST', body: { gameId: game.id, name: `${i} Gem`, amount: String(i), price: i * 1000, productType: 'currency' } });
+      assert.equal(created.status, 200, JSON.stringify(created.data));
+      expected.push(created.data.product.id);
+    }
+    const idsIn = (games) => games.find((g) => g.id === game.id).products.map((p) => p.id);
+    assert.deepEqual(idsIn((await asCustomer('/api/catalog')).data.games), expected, 'the shop catalog');
+    assert.deepEqual((await asCustomer(`/api/games/${game.id}/products`)).data.products.map((p) => p.id), expected, 'the category itself');
+    assert.deepEqual(idsIn((await asAdmin('/api/admin/products')).data.games), expected, 'the admin catalog');
+    assert.equal((await asAdmin(`/api/admin/games/${game.id}`, { method: 'DELETE' })).status, 200);
+  });
+
   test('the admin lists, bans and unbans a customer', async () => {
     const list = await asAdmin('/api/admin/customers?page=1');
     assert.equal(list.status, 200);
@@ -234,6 +249,35 @@ if (!skip) {
     const unban = await asAdmin(`/api/admin/customers/${target.id}/ban`, { method: 'POST', body: { banned: false } });
     assert.equal(unban.status, 200);
     assert.equal(unban.data.customer.banned, false);
+  });
+
+  test('order and customer lists start with the newest entries and count pages from 1', async () => {
+    const buyer = signInitData({ id: 7050, first_name: 'Pager' });
+    const steam = (await call(buyer, '/api/catalog')).data.games.find((g) => g.slug === 'steam').products[0];
+    const newestFirst = [];
+    for (let i = 0; i < 9; i += 1) {
+      const res = await call(buyer, '/api/orders', { method: 'POST', body: { items: [{ productId: steam.id, quantity: 1, price: steam.price }], answers: { steam_account: 'steam_login' }, idempotencyKey: keyOf() } });
+      assert.equal(res.status, 200, JSON.stringify(res.data));
+      newestFirst.unshift(res.data.order.id);
+    }
+    const first = (await call(buyer, '/api/orders?page=1')).data;
+    const second = (await call(buyer, '/api/orders?page=2')).data;
+    assert.deepEqual([first.page, first.pages, second.page], [1, 2, 2]);
+    assert.deepEqual([...first.orders, ...second.orders].map((o) => o.id), newestFirst);
+    assert.deepEqual((await call(buyer, '/api/orders')).data.orders, first.orders, 'the first page is the default');
+
+    const admins = (await asAdmin('/api/admin/orders?status=all&page=1')).data;
+    assert.equal(admins.page, 1);
+    assert.deepEqual(admins.orders.map((o) => o.id), newestFirst.slice(0, admins.orders.length));
+
+    for (let id = 7051; id < 7060; id += 1) await call(signInitData({ id, first_name: `C${id}` }), '/api/config');
+    const pages = [];
+    for (let page = 1; page === 1 || page <= pages[0].pages; page += 1) pages.push((await asAdmin(`/api/admin/customers?page=${page}`)).data);
+    assert.ok(pages.length > 1);
+    assert.deepEqual(pages.map((p) => p.page), pages.map((_, i) => i + 1));
+    const ids = pages.flatMap((p) => p.customers.map((c) => c.id));
+    assert.equal(ids.length, pages[0].total);
+    assert.equal(new Set(ids).size, ids.length, 'nobody is skipped or listed twice');
   });
 
   test('the admin starts a broadcast to all customers', async () => {

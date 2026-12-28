@@ -17,6 +17,7 @@ import { CUSTOMER_FIELD_KEYS } from '../config/customerFields.js';
 import { MAX_PRICE, PRODUCT_TYPE_LABEL } from '../config/constants.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../utils/logger.js';
+import { collectPages, pageFromQuery, pageInfo } from '../utils/paginate.js';
 import {
   catalogMeta,
   serializeAdminCustomer,
@@ -55,16 +56,6 @@ const requireId = (id) => {
   if (!OBJECT_ID.test(id ?? '')) throw new AppError('Noto‘g‘ri havola.');
   return id;
 };
-
-/** Every product of a category (across pages), using the given paginated lister. */
-async function allProductsWith(lister, gameId) {
-  const items = [];
-  for (let page = 1; ; page += 1) {
-    const result = await lister(gameId, page);
-    items.push(...result.items);
-    if (page >= result.pages || result.items.length === 0) return items;
-  }
-}
 
 /** Streams a stored Telegram file (receipt) through the server so the bot token never reaches the browser. */
 async function streamTelegramFile(telegram, fileId, res, fallbackType) {
@@ -126,9 +117,9 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       guard(req);
       const status = req.query.status && req.query.status !== 'all' ? String(req.query.status) : null;
       if (status && !STATUSES.has(status)) throw new AppError('Noto‘g‘ri holat.');
-      const page = Math.max(1, Number(req.query.page) || 1);
+      const page = pageFromQuery(req.query.page);
       const result = await listOrders(status, page);
-      res.json({ orders: result.items.map(serializeAdminOrderRow), page: result.page, pages: result.pages, total: result.total, counts: await countOrdersByStatus() });
+      res.json({ orders: result.items.map(serializeAdminOrderRow), ...pageInfo(result), counts: await countOrdersByStatus() });
     }),
   );
 
@@ -268,7 +259,7 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
       const games = await listAllGames();
       const catalog = [];
       for (const game of games) {
-        const items = await allProductsWith(listAllProducts, game.id);
+        const items = await collectPages((page) => listAllProducts(game.id, page));
         catalog.push({ ...serializeAdminGame(game), products: items.map(serializeAdminProduct) });
       }
       res.json({ games: catalog, meta: catalogMeta() });
@@ -420,14 +411,12 @@ export function createAdminRouter({ env, route, limit, telegram, notifier, secre
     '/customers',
     route(async (req, res) => {
       guard(req);
-      const page = Math.max(1, Number(req.query.page) || 1);
+      const page = pageFromQuery(req.query.page);
       const bannedOnly = req.query.banned === '1';
       const [result, banned] = await Promise.all([listCustomers(adminId, page, bannedOnly), countBanned()]);
       res.json({
         customers: result.items.map(({ user, orderCount }) => ({ ...serializeAdminCustomer(user), orderCount })),
-        page: result.page,
-        pages: result.pages,
-        total: result.total,
+        ...pageInfo(result),
         banned,
       });
     }),
