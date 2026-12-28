@@ -154,6 +154,8 @@ function gameLoader(text = 'Yuklanmoqda') {
     </div>`;
 }
 function loading(text) {
+  painted = null;
+  screen.classList.remove('still');
   screen.innerHTML = gameLoader(text);
 }
 
@@ -170,9 +172,13 @@ function saveCart() {
     /* storage may be unavailable in the webview */
   }
 }
-function restoreCart() {
+function productsById() {
   const byId = new Map();
   for (const game of state.catalog.games) for (const product of game.products) byId.set(product.id, { ...product, gameName: game.name, gameSlug: game.slug });
+  return byId;
+}
+function restoreCart() {
+  const byId = productsById();
   let saved = [];
   try {
     saved = JSON.parse(localStorage.getItem(cartKey()) || '[]');
@@ -200,23 +206,30 @@ function setQuantity(productId, quantity) {
 
 /* ---------- navigation ---------- */
 
+const topView = () => state.stack[state.stack.length - 1];
+
 function go(view) {
+  if (topView()) topView().scroll = window.scrollY; // back() returns to the same place
   state.stack.push(view);
   render();
+  window.scrollTo(0, 0);
 }
 function replace(view) {
   state.stack[state.stack.length - 1] = view;
   render();
+  window.scrollTo(0, 0);
 }
 function back() {
   if (state.stack.length > 1) {
     state.stack.pop();
     render();
+    window.scrollTo(0, topView().scroll ?? 0);
   }
 }
 function root(view) {
   state.stack = [view];
   render();
+  window.scrollTo(0, 0);
 }
 
 const ROOT_TAB = {
@@ -237,9 +250,14 @@ function staleCheck() {
   return () => run !== renderRun;
 }
 
-function render() {
+// The view whose content is on the screen now; null while the loader is shown.
+let painted = null;
+const LOCAL_VIEWS = new Set(['catalog', 'game', 'cart', 'checkout', 'payment']); // painted without a request
+
+/** Paints the current view. With `once`, data that is already here is used as it is, without asking the server again. */
+function render(once = false) {
   renderRun += 1;
-  const view = state.stack[state.stack.length - 1];
+  const view = topView();
   if (tg?.BackButton) state.stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   updateTabbar(view.name);
   const views = {
@@ -248,7 +266,85 @@ function render() {
     adminHome: viewAdminHome, adminOrders: viewAdminOrders, adminOrder: viewAdminOrder,
     adminProducts: viewAdminProducts, adminGame: viewAdminGame, adminCustomers: viewAdminCustomers, adminBroadcast: viewAdminBroadcast,
   };
-  (views[view.name] || viewCatalog)(view);
+  screen.classList.remove('busy');
+  // The entry animations only play when a screen opens, not when it is painted again after an action.
+  screen.classList.toggle('still', painted === view.name);
+  if (LOCAL_VIEWS.has(view.name)) painted = view.name;
+  return (views[view.name] || viewCatalog)(view, once);
+}
+
+/** Repaints without losing what the user is typing. */
+function keepInputs(paint) {
+  const kept = [];
+  for (const el of screen.querySelectorAll('input:not([type=file]), textarea')) {
+    const selector = el.dataset.secret ? `[data-secret="${CSS.escape(el.dataset.secret)}"]` : el.id && `#${CSS.escape(el.id)}`;
+    if (selector && (el.value || el === document.activeElement)) kept.push({ selector, value: el.value, focused: el === document.activeElement });
+  }
+  paint();
+  for (const { selector, value, focused } of kept) {
+    const el = screen.querySelector(selector);
+    if (!el) continue;
+    el.value = value;
+    if (focused) el.focus({ preventScroll: true });
+  }
+}
+
+const answers = new Map(); // the last answer per API path
+
+/**
+ * Shows a view that needs data. What is known already is painted at once and checked in the background; the screen is
+ * only painted again if something really changed. The full-screen loader is left for data that was never loaded.
+ * Resolves to true once the screen shows fresh data.
+ */
+async function showData({ view, once, path, paint, failText }) {
+  const stale = staleCheck();
+  const known = answers.get(path);
+  const draw = (data) => {
+    screen.classList.remove('busy');
+    const again = painted === view.name;
+    screen.classList.toggle('still', again);
+    painted = view.name;
+    if (again) keepInputs(() => paint(data, view));
+    else paint(data, view);
+  };
+  if (known) draw(known);
+  else if (painted === view.name) screen.classList.add('busy'); // e.g. another page of the same list
+  else loading();
+  if (known && once) return true;
+
+  let data;
+  try {
+    data = await api(path);
+  } catch (error) {
+    if (stale()) return false;
+    screen.classList.remove('busy');
+    if (known) {
+      toast(error.message);
+      return false;
+    }
+    fail(error.message);
+    painted = null;
+    if (failText) screen.innerHTML = `<div class="empty">${failText}</div>`;
+    else back();
+    return false;
+  }
+  if (stale()) return false; // may be older than an action that happened meanwhile
+  answers.set(path, data);
+  if (!known || JSON.stringify(known) !== JSON.stringify(data)) draw(data);
+  return true;
+}
+
+/** The answer of an action already holds the new order: shows it right away instead of loading the screen again. */
+function applyOrder(viewName, data) {
+  const { id } = data.order;
+  const path = `${viewName === 'adminOrder' ? '/admin' : ''}/orders/${id}`;
+  answers.set(path, { ...answers.get(path), ...data });
+  if (topView().name === viewName && topView().orderId === id) render(true);
+}
+
+/** For the refresh buttons: says that it worked, since an unchanged screen does not move. */
+async function refreshView() {
+  if (await render()) toast('✅ Yangilandi');
 }
 
 /* ---------- views ---------- */
@@ -340,19 +436,9 @@ function viewGame(view) {
   bindCartBar();
 }
 
-async function viewProfile() {
-  loading();
-  const stale = staleCheck();
-  let data;
-  try {
-    data = await api('/profile');
-  } catch (error) {
-    if (stale()) return;
-    fail(error.message);
-    screen.innerHTML = '<div class="empty">Profilni yuklab bo‘lmadi.</div>';
-    return;
-  }
-  if (stale()) return;
+const viewProfile = (view, once) => showData({ view, once, path: '/profile', paint: paintProfile, failText: 'Profilni yuklab bo‘lmadi.' });
+
+function paintProfile(data) {
   const u = data.user;
   const name = esc(u.firstName || 'Mijoz');
   const initial = esc((u.firstName || 'F').trim().charAt(0).toUpperCase());
@@ -400,9 +486,7 @@ function changeQty(productId, delta) {
   setQuantity(productId, current + delta);
   if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
   // Re-render the current view so the stepper, the totals and the cart bar stay in sync.
-  const top = state.stack[state.stack.length - 1];
-  if (top.name === 'game') viewGame(top);
-  else if (top.name === 'cart') viewCart();
+  if (['game', 'cart'].includes(topView().name)) render();
 }
 
 function viewCart() {
@@ -446,7 +530,7 @@ function viewCart() {
     <button class="btn ghost" id="addMore">${icon('plus')} Yana mahsulot qo‘shish</button>`;
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
-  screen.querySelectorAll('[data-del]').forEach((el) => el.addEventListener('click', () => { setQuantity(el.dataset.del, 0); viewCart(); }));
+  screen.querySelectorAll('[data-del]').forEach((el) => el.addEventListener('click', () => { setQuantity(el.dataset.del, 0); render(); }));
   document.getElementById('addMore').addEventListener('click', () => root({ name: 'catalog' }));
   document.getElementById('checkout').addEventListener('click', () => go({ name: 'checkout' }));
 }
@@ -508,6 +592,7 @@ async function placeOrder(view) {
     localStorage.removeItem(cartKey());
     state.cart.clear();
     // The order screen shows the next step itself: a login password, the payment, or the finished order.
+    answers.set(`/orders/${data.order.id}`, { order: data.order, paymentDetails: data.paymentDetails });
     root({ name: 'order', orderId: data.order.id });
     toast('✅ Buyurtma qabul qilindi!');
   } catch (error) {
@@ -567,7 +652,8 @@ async function uploadReceipt(orderId, fileObj, btn) {
     const buffer = await fileObj.arrayBuffer();
     const type = /pdf$/i.test(fileObj.type) ? 'application/pdf' : fileObj.type || 'image/jpeg';
     const data = await api(`/orders/${orderId}/receipt`, { method: 'POST', raw: buffer, rawType: type });
-    root({ name: 'order', orderId: data.order.id, order: data.order });
+    applyOrder('order', { order: data.order, paymentDetails: null });
+    window.scrollTo(0, 0);
     toast('✅ Chek qabul qilindi!');
   } catch (error) {
     fail(error.message);
@@ -576,64 +662,44 @@ async function uploadReceipt(orderId, fileObj, btn) {
   }
 }
 
-async function viewOrders(view) {
-  loading();
-  const stale = staleCheck();
-  try {
-    const { orders, page, pages } = await api(`/orders?page=${view.page || 1}`);
-    if (stale()) return;
-    if (orders.length === 0) {
-      screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Xaridni boshlash</button>`;
-      document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
-      return;
-    }
-    screen.innerHTML =
-      '<div class="section-title">Buyurtmalarim</div>' +
-      orders
-        .map(
-          (o) => `
-          <div class="order-item" data-order="${o.id}">
-            <div><div class="on">${esc(o.orderNumber)} · ${esc(o.title)}</div><div class="ot">${money(o.total)}</div></div>
-            <span class="badge" style="background:${statusColor(o.status)}1f;color:${statusColor(o.status)}">${esc(o.statusLabel)}</span>
-          </div>`,
-        )
-        .join('') +
-      (pages > 1
-        ? `<div class="pager">
-          <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>← Oldingi</button>
-          <span class="pager-info">${page}/${pages}</span>
-          <button class="btn ghost" id="nextPage" ${page >= pages ? 'disabled' : ''}>Keyingi →</button>
-        </div>`
-        : '');
-    screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'order', orderId: el.dataset.order })));
-    document.getElementById('prevPage')?.addEventListener('click', () => replace({ name: 'orders', page: page - 1 }));
-    document.getElementById('nextPage')?.addEventListener('click', () => replace({ name: 'orders', page: page + 1 }));
-  } catch (error) {
-    if (stale()) return;
-    fail(error.message);
-    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
+const viewOrders = (view, once) => showData({ view, once, path: `/orders?page=${view.page || 1}`, paint: paintOrders, failText: 'Yuklab bo‘lmadi.' });
+
+function paintOrders({ orders, page, pages }) {
+  if (orders.length === 0) {
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Xaridni boshlash</button>`;
+    document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
+    return;
   }
+  screen.innerHTML =
+    '<div class="section-title">Buyurtmalarim</div>' +
+    orders
+      .map(
+        (o) => `
+        <div class="order-item" data-order="${o.id}">
+          <div><div class="on">${esc(o.orderNumber)} · ${esc(o.title)}</div><div class="ot">${money(o.total)}</div></div>
+          <span class="badge" style="background:${statusColor(o.status)}1f;color:${statusColor(o.status)}">${esc(o.statusLabel)}</span>
+        </div>`,
+      )
+      .join('') +
+    (pages > 1
+      ? `<div class="pager">
+        <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>← Oldingi</button>
+        <span class="pager-info">${page}/${pages}</span>
+        <button class="btn ghost" id="nextPage" ${page >= pages ? 'disabled' : ''}>Keyingi →</button>
+      </div>`
+      : '');
+  screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'order', orderId: el.dataset.order })));
+  document.getElementById('prevPage')?.addEventListener('click', () => replace({ name: 'orders', page: page - 1 }));
+  document.getElementById('nextPage')?.addEventListener('click', () => replace({ name: 'orders', page: page + 1 }));
 }
 
 function statusColor(status) {
   return { pending: '#f39c12', confirmed: '#3498db', processing: '#9b59b6', completed: '#2ecc71', cancelled: '#e74c3c' }[status] || '#8a90a2';
 }
 
-async function viewOrder(view) {
-  loading();
-  const stale = staleCheck();
-  let order;
-  let paymentDetails = null;
-  try {
-    const data = await api(`/orders/${view.orderId}`);
-    order = data.order;
-    paymentDetails = data.paymentDetails;
-  } catch (error) {
-    if (stale()) return;
-    fail(error.message);
-    return back();
-  }
-  if (stale()) return;
+const viewOrder = (view, once) => showData({ view, once, path: `/orders/${view.orderId}`, paint: (data) => paintOrder(data, once) });
+
+function paintOrder({ order, paymentDetails }, once) {
   const items = order.items
     .map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`)
     .join('');
@@ -660,12 +726,12 @@ async function viewOrder(view) {
     ${actions}
     <button class="btn ghost" id="refresh">${icon('refresh')} Holatni yangilash</button>`;
 
-  if (step) wireLoginStep(order, step);
+  if (step) wireLoginStep(order, step, once);
   if (order.isUnpaid && !holdPayment) {
     wirePayment({ order, paymentDetails }, order);
     document.getElementById('cancelOrder').addEventListener('click', () => cancelOrder(order));
   }
-  document.getElementById('refresh').addEventListener('click', () => render());
+  document.getElementById('refresh').addEventListener('click', refreshView);
 }
 
 /* ---------- login steps (password, codes, approval, Roblox experiences) ---------- */
@@ -720,7 +786,7 @@ function loginStepBlock(step) {
     ${confirm}`;
 }
 
-function wireLoginStep(order, step) {
+function wireLoginStep(order, step, once) {
   if (step.type === 'secret') {
     screen.querySelectorAll('[data-secret-save]').forEach((btn) => {
       const key = btn.dataset.secretSave;
@@ -740,7 +806,7 @@ function wireLoginStep(order, step) {
     return;
   }
   // experience
-  loadExperiencePhoto(order.id);
+  loadExperiencePhoto(order.id, once);
   screen.querySelectorAll('[data-xp]').forEach((btn) => btn.addEventListener('click', () => toggleExperience(order.id, Number(btn.dataset.xp))));
   const confirm = document.getElementById('xpConfirm');
   if (confirm) confirm.addEventListener('click', () => confirmExperience(order.id));
@@ -750,9 +816,9 @@ async function submitSecret(orderId, key, value, btn) {
   if (!String(value ?? '').trim()) return fail('Ma’lumotni kiriting.');
   if (btn) btn.disabled = true;
   try {
-    await api(`/orders/${orderId}/secret`, { method: 'POST', json: { key, value } });
+    const data = await api(`/orders/${orderId}/secret`, { method: 'POST', json: { key, value } });
     toast('✅ Qabul qilindi va shifrlandi.');
-    replace({ name: 'order', orderId });
+    applyOrder('order', data);
   } catch (error) {
     if (btn) btn.disabled = false;
     fail(error.message);
@@ -761,9 +827,9 @@ async function submitSecret(orderId, key, value, btn) {
 
 async function reportMissingSecret(orderId, key) {
   try {
-    await api(`/orders/${orderId}/secret-missing`, { method: 'POST', json: { key } });
+    const data = await api(`/orders/${orderId}/secret-missing`, { method: 'POST', json: { key } });
     toast('📨 Adminga xabar berdik.');
-    replace({ name: 'order', orderId });
+    applyOrder('order', data);
   } catch (error) {
     fail(error.message);
   }
@@ -771,9 +837,9 @@ async function reportMissingSecret(orderId, key) {
 
 async function answerApproval(orderId, answer) {
   try {
-    await api(`/orders/${orderId}/approval`, { method: 'POST', json: { answer } });
+    const data = await api(`/orders/${orderId}/approval`, { method: 'POST', json: { answer } });
     toast(answer === 'approved' ? '✅ Rahmat! Adminga xabar berdik.' : '📨 Adminga xabar berdik.');
-    replace({ name: 'order', orderId });
+    applyOrder('order', data);
   } catch (error) {
     fail(error.message);
   }
@@ -781,8 +847,8 @@ async function answerApproval(orderId, answer) {
 
 async function toggleExperience(orderId, n) {
   try {
-    await api(`/orders/${orderId}/experience/toggle`, { method: 'POST', json: { n } });
-    replace({ name: 'order', orderId });
+    const data = await api(`/orders/${orderId}/experience/toggle`, { method: 'POST', json: { n } });
+    applyOrder('order', data);
   } catch (error) {
     fail(error.message);
   }
@@ -790,20 +856,30 @@ async function toggleExperience(orderId, n) {
 
 async function confirmExperience(orderId) {
   try {
-    await api(`/orders/${orderId}/experience/confirm`, { method: 'POST' });
+    const data = await api(`/orders/${orderId}/experience/confirm`, { method: 'POST' });
     toast('✅ Tanlovingiz yuborildi!');
-    replace({ name: 'order', orderId });
+    applyOrder('order', data);
   } catch (error) {
     fail(error.message);
   }
 }
 
-async function loadExperiencePhoto(orderId) {
+let xpPhoto = null; // { orderId, url } of the screenshot on the screen
+
+/** Picking a game repaints the order (`once`) and keeps the picture; otherwise it is loaded, the admin may have sent another. */
+async function loadExperiencePhoto(orderId, once) {
   const el = document.getElementById('xpPhoto');
   if (!el) return;
+  const show = () => (el.innerHTML = `<img src="${xpPhoto.url}" alt="" />`);
+  if (xpPhoto?.orderId === orderId) {
+    show();
+    if (once) return;
+  }
   try {
     const blob = await apiBlob(`/orders/${orderId}/experience-photo`);
-    el.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" />`;
+    if (xpPhoto) URL.revokeObjectURL(xpPhoto.url);
+    xpPhoto = { orderId, url: URL.createObjectURL(blob) };
+    show();
   } catch {
     el.innerHTML = '<div class="notice warn">Rasmni yuklab bo‘lmadi. «Holatni yangilash»ni bosing.</div>';
   }
@@ -813,7 +889,7 @@ function cancelOrder(order) {
   const run = async () => {
     try {
       const data = await api(`/orders/${order.id}/cancel`, { method: 'POST' });
-      replace({ name: 'order', orderId: data.order.id });
+      applyOrder('order', data);
       toast('Buyurtma bekor qilindi.');
     } catch (error) {
       fail(error.message);
@@ -842,19 +918,9 @@ function statCard(iconName, value, label) {
   return `<div class="astat"><div class="astat-ic">${icon(iconName)}</div><div><div class="astat-n">${esc(value)}</div><div class="astat-l">${esc(label)}</div></div></div>`;
 }
 
-async function viewAdminHome() {
-  loading();
-  const stale = staleCheck();
-  let data;
-  try {
-    data = await api('/admin/stats');
-  } catch (error) {
-    if (stale()) return;
-    adminError(error);
-    screen.innerHTML = '<div class="empty">Statistikani yuklab bo‘lmadi.</div>';
-    return;
-  }
-  if (stale()) return;
+const viewAdminHome = (view, once) => showData({ view, once, path: '/admin/stats', paint: paintAdminHome, failText: 'Statistikani yuklab bo‘lmadi.' });
+
+function paintAdminHome(data) {
   const s = data.stats;
   screen.innerHTML = `
     <div class="page-title">${icon('shield')} Admin panel</div>
@@ -877,30 +943,18 @@ async function viewAdminHome() {
     <button class="btn secondary" id="aBroadcast">${icon('megaphone')} Xabar tarqatish</button>
     <button class="btn ghost" id="aRefresh">${icon('refresh')} Yangilash</button>`;
   document.getElementById('aOrders').addEventListener('click', () => go({ name: 'adminOrders', status: 'all', page: 1 }));
-  document.getElementById('aProducts').addEventListener('click', () => {
-    state.adminCatalog = null; // always start from fresh data
-    go({ name: 'adminProducts' });
-  });
+  document.getElementById('aProducts').addEventListener('click', () => go({ name: 'adminProducts' }));
   document.getElementById('aCustomers').addEventListener('click', () => go({ name: 'adminCustomers', page: 1, banned: false }));
   document.getElementById('aBroadcast').addEventListener('click', () => go({ name: 'adminBroadcast' }));
-  document.getElementById('aRefresh').addEventListener('click', () => render());
+  document.getElementById('aRefresh').addEventListener('click', refreshView);
 }
 
-async function viewAdminOrders(view) {
-  loading();
-  const stale = staleCheck();
+const viewAdminOrders = (view, once) =>
+  showData({ view, once, path: `/admin/orders?status=${encodeURIComponent(view.status || 'all')}&page=${view.page || 1}`, paint: paintAdminOrders, failText: 'Yuklab bo‘lmadi.' });
+
+function paintAdminOrders(data, view) {
   const status = view.status || 'all';
   const page = view.page || 1;
-  let data;
-  try {
-    data = await api(`/admin/orders?status=${encodeURIComponent(status)}&page=${page}`);
-  } catch (error) {
-    if (stale()) return;
-    adminError(error);
-    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
-    return;
-  }
-  if (stale()) return;
   const counts = data.counts || {};
   const chips = ADMIN_STATUS_FILTERS.map((f) => {
     const n = f.key === 'all' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[f.key] ?? 0;
@@ -938,18 +992,9 @@ async function viewAdminOrders(view) {
   if (next) next.addEventListener('click', () => replace({ name: 'adminOrders', status, page: page + 1 }));
 }
 
-async function viewAdminOrder(view) {
-  loading();
-  const stale = staleCheck();
-  let order;
-  try {
-    order = (await api(`/admin/orders/${view.orderId}`)).order;
-  } catch (error) {
-    if (stale()) return;
-    adminError(error);
-    return back();
-  }
-  if (stale()) return;
+const viewAdminOrder = (view, once) => showData({ view, once, path: `/admin/orders/${view.orderId}`, paint: paintAdminOrder });
+
+function paintAdminOrder({ order }) {
   const a = order.actions;
   const items = order.items.map((it) => `<div class="row"><span class="k">${esc(it.productName)} ×${it.quantity}</span><span class="v">${money(it.price * it.quantity)}</span></div>`).join('');
   const info = order.customerInfo.map((c) => `<div class="row"><span class="k">${esc(c.label)}</span><span class="v">${esc(c.value)}</span></div>`).join('');
@@ -1023,7 +1068,6 @@ async function viewAdminOrder(view) {
     ${banBtn}
     <button class="btn ghost" id="refresh">${icon('refresh')} Yangilash</button>`;
 
-  const reload = () => replace({ name: 'adminOrder', orderId: order.id });
   screen.querySelectorAll('[data-status]').forEach((el) =>
     el.addEventListener('click', () => adminSetStatus(order, el.dataset.status, el.dataset.final === '1')),
   );
@@ -1045,8 +1089,8 @@ async function viewAdminOrder(view) {
     askExperiences.addEventListener('click', () => xpFile.click());
     xpFile.addEventListener('change', () => adminRequestExperiences(order.id, xpFile.files[0], askExperiences));
   }
-  if (banBtn) document.getElementById('banCustomer').addEventListener('click', () => adminBanCustomer(cust, reload));
-  document.getElementById('refresh').addEventListener('click', reload);
+  if (banBtn) document.getElementById('banCustomer').addEventListener('click', () => adminBanCustomer(cust, render));
+  document.getElementById('refresh').addEventListener('click', refreshView);
 }
 
 async function adminSetStatus(order, status, final) {
@@ -1054,7 +1098,7 @@ async function adminSetStatus(order, status, final) {
     try {
       const data = await api(`/admin/orders/${order.id}/status`, { method: 'POST', json: { status } });
       toast(data.reached ? '✅ Holat o‘zgardi, mijozga xabar berildi.' : '⚠️ Holat saqlandi, mijozga yetib bormadi.');
-      replace({ name: 'adminOrder', orderId: order.id });
+      applyOrder('adminOrder', { order: data.order });
     } catch (error) {
       adminError(error);
     }
@@ -1071,9 +1115,9 @@ async function adminSetStatus(order, status, final) {
 async function adminConfirmManual(order) {
   const run = async () => {
     try {
-      await api(`/admin/orders/${order.id}/confirm-manual`, { method: 'POST' });
+      const data = await api(`/admin/orders/${order.id}/confirm-manual`, { method: 'POST' });
       toast('✅ Tasdiqlandi. Endi kod/parol so‘rash mumkin.');
-      replace({ name: 'adminOrder', orderId: order.id });
+      applyOrder('adminOrder', { order: data.order });
     } catch (error) {
       adminError(error);
     }
@@ -1087,7 +1131,7 @@ async function adminRejectPayment(order) {
   try {
     const data = await api(`/admin/orders/${order.id}/reject-payment`, { method: 'POST' });
     toast(data.reached ? '📨 Mijozga xabar berildi.' : 'Holat saqlandi.');
-    replace({ name: 'adminOrder', orderId: order.id });
+    applyOrder('adminOrder', { order: data.order });
   } catch (error) {
     adminError(error);
   }
@@ -1095,9 +1139,9 @@ async function adminRejectPayment(order) {
 
 async function adminRequestSecret(orderId, key) {
   try {
-    await api(`/admin/orders/${orderId}/request-secret`, { method: 'POST', json: { key } });
+    const data = await api(`/admin/orders/${orderId}/request-secret`, { method: 'POST', json: { key } });
     toast('📩 Mijozdan so‘raldi. Kelganda ko‘rinadi.');
-    replace({ name: 'adminOrder', orderId });
+    applyOrder('adminOrder', { order: data.order });
   } catch (error) {
     adminError(error);
   }
@@ -1105,9 +1149,9 @@ async function adminRequestSecret(orderId, key) {
 
 async function adminRequestTelegram(orderId) {
   try {
-    await api(`/admin/orders/${orderId}/request-telegram`, { method: 'POST' });
+    const data = await api(`/admin/orders/${orderId}/request-telegram`, { method: 'POST' });
     toast('📩 Kod va parol so‘raldi.');
-    replace({ name: 'adminOrder', orderId });
+    applyOrder('adminOrder', { order: data.order });
   } catch (error) {
     adminError(error);
   }
@@ -1115,9 +1159,9 @@ async function adminRequestTelegram(orderId) {
 
 async function adminRequestApproval(orderId) {
   try {
-    await api(`/admin/orders/${orderId}/request-approval`, { method: 'POST' });
+    const data = await api(`/admin/orders/${orderId}/request-approval`, { method: 'POST' });
     toast('📲 Mijozga yuborildi.');
-    replace({ name: 'adminOrder', orderId });
+    applyOrder('adminOrder', { order: data.order });
   } catch (error) {
     adminError(error);
   }
@@ -1129,9 +1173,9 @@ async function adminRequestExperiences(orderId, fileObj, btn) {
   btn.disabled = true;
   try {
     const buffer = await fileObj.arrayBuffer();
-    await api(`/admin/orders/${orderId}/request-experiences`, { method: 'POST', raw: buffer, rawType: fileObj.type || 'image/jpeg' });
+    const data = await api(`/admin/orders/${orderId}/request-experiences`, { method: 'POST', raw: buffer, rawType: fileObj.type || 'image/jpeg' });
     toast('📨 Rasm mijozga yuborildi.');
-    replace({ name: 'adminOrder', orderId });
+    applyOrder('adminOrder', { order: data.order });
   } catch (error) {
     btn.disabled = false;
     adminError(error);
@@ -1302,32 +1346,22 @@ function showSheet(title, actions) {
 }
 
 /* The admin catalog has two screens: a grid of categories, and one category with its products. Both paint from the
-   same loaded copy, so moving between them is instant; every change drops the copy and loads it again. */
+   same answer, so moving between them is instant. */
 
-/** Loads the catalog if needed. Returns null when the screen was left meanwhile or the loading failed. */
-async function loadAdminCatalog() {
-  if (state.adminCatalog) return state.adminCatalog;
-  loading();
-  const stale = staleCheck();
-  let data;
-  try {
-    data = await api('/admin/products');
-  } catch (error) {
-    if (stale()) return null;
-    adminError(error);
-    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
-    return null;
-  }
-  if (stale()) return null;
-  state.adminCatalog = data;
-  return data;
-}
+const ADMIN_CATALOG = '/admin/products';
 
-function reloadAdminCatalog() {
-  state.adminCatalog = null;
+/** After a change: loads the catalog behind the current screen and repaints it once the new data is here. */
+async function reloadAdminCatalog() {
+  renderRun += 1; // an answer from before the change must not be used any more
   refreshCatalog();
-  // The admin may already be on another screen when the change is saved.
-  if (['adminProducts', 'adminGame'].includes(state.stack[state.stack.length - 1]?.name)) render();
+  try {
+    answers.set(ADMIN_CATALOG, await api(ADMIN_CATALOG));
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  // The admin may already be on another screen.
+  if (['adminProducts', 'adminGame'].includes(topView().name)) render(true);
 }
 
 const gameIcon = (game) => {
@@ -1337,9 +1371,9 @@ const gameIcon = (game) => {
 
 const addProductBar = () => `<div class="cartbar"><button class="btn gold" id="addProduct">${icon('plus')} Yangi mahsulot qo‘shish</button></div>`;
 
-async function viewAdminProducts() {
-  const data = await loadAdminCatalog();
-  if (!data) return;
+const viewAdminProducts = (view, once) => showData({ view, once, path: ADMIN_CATALOG, paint: paintAdminProducts, failText: 'Yuklab bo‘lmadi.' });
+
+function paintAdminProducts(data) {
   const { games, meta } = data;
   const user = state.config.user;
   const name = user.firstName || 'Admin';
@@ -1370,9 +1404,9 @@ async function viewAdminProducts() {
   document.getElementById('addProduct')?.addEventListener('click', () => adminAddProduct(null, data, reloadAdminCatalog));
 }
 
-async function viewAdminGame(view) {
-  const data = await loadAdminCatalog();
-  if (!data) return;
+const viewAdminGame = (view) => showData({ view, once: true, path: ADMIN_CATALOG, paint: paintAdminGame, failText: 'Yuklab bo‘lmadi.' });
+
+function paintAdminGame(data, view) {
   const { games, meta } = data;
   const index = games.findIndex((g) => g.id === view.gameId);
   const game = games[index];
@@ -1594,7 +1628,7 @@ function adminAddProduct(game, { games, meta }, reload) {
       if (!Number.isInteger(price) || price < 1) return fail('Narx noto‘g‘ri.') ?? false;
       await api('/admin/products', { method: 'POST', json: { gameId: target.id, ...named, price, productType: v.productType } });
       toast(`✅ ${named.name} qo‘shildi.`);
-      if (!game) state.stack.push({ name: 'adminGame', gameId: target.id });
+      if (!game) go({ name: 'adminGame', gameId: target.id });
       reload();
     },
     { label: 'Ro‘yxat bilan qo‘shish', run: (overlay) => adminAddList(chosen(overlay), reload) },
@@ -1685,8 +1719,7 @@ function adminAddList(game, reload) {
       const { products } = await api('/admin/products/list', { method: 'POST', json: { gameId: game.id, items } });
       overlay.remove();
       toast(`✅ ${products.length} ta mahsulot qo‘shildi.`);
-      const top = state.stack[state.stack.length - 1];
-      if (top.name === 'adminProducts') state.stack.push({ name: 'adminGame', gameId: game.id });
+      if (topView().name === 'adminProducts') go({ name: 'adminGame', gameId: game.id });
       reload();
     } catch (error) {
       saveBtn.disabled = false;
@@ -1799,21 +1832,12 @@ function adminEditPrice(product, reload) {
   );
 }
 
-async function viewAdminCustomers(view) {
-  loading();
-  const stale = staleCheck();
+const viewAdminCustomers = (view, once) =>
+  showData({ view, once, path: `/admin/customers?page=${view.page || 1}${view.banned ? '&banned=1' : ''}`, paint: paintAdminCustomers, failText: 'Yuklab bo‘lmadi.' });
+
+function paintAdminCustomers(data, view) {
   const page = view.page || 1;
   const banned = Boolean(view.banned);
-  let data;
-  try {
-    data = await api(`/admin/customers?page=${page}${banned ? '&banned=1' : ''}`);
-  } catch (error) {
-    if (stale()) return;
-    adminError(error);
-    screen.innerHTML = '<div class="empty">Yuklab bo‘lmadi.</div>';
-    return;
-  }
-  if (stale()) return;
   const rows = data.customers.length
     ? data.customers
         .map(
@@ -1852,17 +1876,9 @@ async function viewAdminCustomers(view) {
   if (next) next.addEventListener('click', () => replace({ name: 'adminCustomers', page: page + 1, banned }));
 }
 
-async function viewAdminBroadcast() {
-  loading();
-  const stale = staleCheck();
-  let recipients = 0;
-  try {
-    recipients = (await api('/admin/broadcast')).recipients;
-  } catch (error) {
-    if (stale()) return;
-    adminError(error);
-  }
-  if (stale()) return;
+const viewAdminBroadcast = (view, once) => showData({ view, once, path: '/admin/broadcast', paint: paintAdminBroadcast, failText: 'Yuklab bo‘lmadi.' });
+
+function paintAdminBroadcast({ recipients }) {
   screen.innerHTML = `
     <div class="page-title">${icon('megaphone')} Xabar tarqatish</div>
     <div class="notice info">Xabar barcha mijozlarga (${recipients} ta) yuboriladi. Matnni yozing.</div>
@@ -1907,9 +1923,16 @@ async function refreshCatalog() {
   } catch {
     return; // a transient error: keep the cached catalog
   }
+  if (JSON.stringify(fresh) === JSON.stringify(state.catalog)) return; // nothing changed: leave the screen alone
   state.catalog = fresh;
-  const top = state.stack[state.stack.length - 1];
-  if (top?.name === 'catalog' || top?.name === 'game') render();
+  // The cart must know the new products and prices too, otherwise a new product could be seen but not added.
+  state.productIndex = productsById();
+  for (const [id, entry] of state.cart) {
+    const product = state.productIndex.get(id);
+    if (product) entry.product = product;
+    else state.cart.delete(id);
+  }
+  if (['catalog', 'game', 'cart'].includes(topView()?.name)) render();
 }
 
 async function boot() {

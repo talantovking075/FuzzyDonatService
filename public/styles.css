@@ -70,7 +70,10 @@ body {
 .brand-name span { color: var(--gold); }
 .brand-sub { font-size: 11px; color: rgba(255, 255, 255, 0.7); font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; }
 
-.screen { position: relative; z-index: 1; padding: 16px; max-width: 680px; margin: 0 auto; animation: fade 0.3s ease; }
+.screen { position: relative; z-index: 1; padding: 16px; max-width: 680px; margin: 0 auto; animation: fade 0.3s ease; transition: opacity 0.15s ease; }
+/* Painted again after an action: no entry animations. Busy: another page of the same list is loading. */
+.screen.still *:not(.spinner) { animation: none; }
+.screen.busy { opacity: 0.55; pointer-events: none; }
 
 .section-title {
   font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1.1px;
