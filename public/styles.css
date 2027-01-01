@@ -70,8 +70,9 @@ body {
 .brand-name span { color: var(--gold); }
 .brand-sub { font-size: 11px; color: rgba(255, 255, 255, 0.7); font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; }
 .lang { margin-left: auto; display: flex; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.14); }
-.lang button { min-width: 40px; height: 34px; border: 0; border-radius: 9px; background: none; color: rgba(255, 255, 255, 0.65); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.lang button { min-width: 37px; padding: 0; height: 34px; border: 0; border-radius: 9px; background: none; color: rgba(255, 255, 255, 0.65); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .lang button.on { background: var(--gold); color: #1a1206; }
+@media (max-width: 359px) { .lang button { min-width: 31px; font-size: 12px; } }
 
 .screen { position: relative; z-index: 1; padding: 16px; max-width: 680px; margin: 0 auto; animation: fade 0.3s ease; transition: opacity 0.15s ease; }
 /* Painted again after an action: no entry animations. Busy: another page of the same list is loading. */

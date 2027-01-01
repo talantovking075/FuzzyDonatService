@@ -179,11 +179,11 @@ How it is built:
 
 ## Languages
 
-Customers use the bot and the Mini App in Uzbek or Russian. Until they choose (the last button of the main menu, or
-UZ/RU at the top of the Mini App), the language of their Telegram decides. The admin panel is always Uzbek.
+Customers use the bot and the Mini App in Uzbek, Russian or English. They choose with the last buttons of the main
+menu or at the top of the Mini App; until then customers with a Russian Telegram see Russian, everybody else Uzbek. The admin panel is always Uzbek.
 
-The texts in the code are Uzbek and marked with `t`; the Russian ones are in `src/locales/ru.js` (bot, server) and
-`public/ru.js` (Mini App). `tests/i18n.test.js` fails if one is missing. Texts the admin writes (category descriptions,
+The texts in the code are Uzbek and marked with `t`; the translations are in `src/locales/` (bot, server)
+and `public/ru.js`, `public/en.js` (Mini App). `tests/i18n.test.js` fails if one is missing. Texts the admin writes (category descriptions,
 rules, broadcasts) are shown as written.
 
 ## How it works

@@ -1,4 +1,4 @@
-import { setMenuButton } from '../config/bot.js';
+import { setMenuButton, translateChat } from '../config/bot.js';
 import { backToMainRows, channelRows, mainMenuRows, profileRows, supportRows } from '../keyboards/user.keyboard.js';
 import { getCustomerSummary } from '../services/order.service.js';
 import { getSetting } from '../services/setting.service.js';
@@ -57,7 +57,7 @@ export function registerStartHandlers(bot, { env }) {
     ctx.user = await setLanguage(ctx.user._id, ctx.match[1]);
     await inLanguage(ctx.user.language, async () => {
       await showMainMenu(ctx);
-      await translateMenuButton(ctx);
+      await translateChat(ctx.telegram, env, ctx.chat.id);
     });
   });
 

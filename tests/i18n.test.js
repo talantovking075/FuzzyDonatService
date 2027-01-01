@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, PRODUCT_TYPE_LABEL } from '../src/config/constants.js';
 import { CUSTOMER_FIELDS } from '../src/config/customerFields.js';
 import { SECRET_FIELDS } from '../src/config/secretFields.js';
+import { EN } from '../src/locales/en.js';
 import { RU } from '../src/locales/ru.js';
 import { CATALOG, SETTINGS } from '../src/seeds/initialProducts.js';
 import { demoProvider } from '../src/services/payment/demo.provider.js';
@@ -43,44 +44,44 @@ const tags = (text) => [...text.matchAll(/<\/?[a-z]+/g)].map(String).sort();
 
 function checkPairs(dictionary, needed) {
   const missing = [...new Set(needed)].filter((key) => key.trim() && !dictionary.has(key));
-  assert.deepEqual(missing, [], 'texts without a Russian translation');
+  assert.deepEqual(missing, [], 'texts without a translation');
   assert.deepEqual([...dictionary.keys()].filter((key) => !needed.includes(key)), [], 'translations nobody uses any more');
   for (const [uz, ru] of dictionary) {
+    assert.doesNotMatch(ru, /[og]‘/i, 'an Uzbek word in a translation');
     assert.deepEqual(values(ru), values(uz), `values of: ${uz}`);
     assert.deepEqual(tags(ru), tags(uz), `HTML tags of: ${uz}`);
   }
 }
 
-test('every customer text of the bot has a complete Russian translation', () => {
+for (const [language, dictionary] of Object.entries({ ru: RU, en: EN })) test(`every customer text of the bot has a complete translation: ${language}`, () => {
   const fields = [...Object.values(CUSTOMER_FIELDS), ...Object.values(SECRET_FIELDS)];
-  checkPairs(RU, [
+  checkPairs(dictionary, [
     ...files.flatMap((name) => keysIn(read(`src/${name}`))),
     ...[ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL, PRODUCT_TYPE_LABEL].flatMap(Object.values),
     ...fields.flatMap(({ label, prompt, error, missingLabel }) => [label, prompt, error, missingLabel].filter(Boolean)),
     demoProvider.customerNotice,
     manualProvider.customerNotice,
     ...CATALOG.map(({ description }) => description),
-    ...Object.values(SETTINGS).flatMap((text) => [text, ...text.split('\n')]).filter((text) => RU.has(text)),
+    ...Object.values(SETTINGS).flatMap((text) => [text, ...text.split('\n')]).filter((text) => dictionary.has(text)),
     ...['❓ Kod kelmadi / menda yo‘q', 'Hali kiritilmagan.', 'Asosiy menyu', 'Joriy amalni bekor qilish', 'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘koni.'],
   ]);
-  for (const line of SETTINGS.rules_text.split('\n').filter(Boolean)) assert.ok(RU.has(line), `rule without a translation: ${line}`);
-  assert.ok(RU.has(SETTINGS.about_text));
+  for (const line of SETTINGS.rules_text.split('\n').filter(Boolean)) assert.ok(dictionary.has(line), `rule without a translation: ${line}`);
+  assert.ok(dictionary.has(SETTINGS.about_text));
 });
 
-test('every customer text of the Mini App has a complete Russian translation', () => {
+for (const language of ['ru', 'en']) test(`every customer text of the Mini App has a complete translation: ${language}`, () => {
   const context = { window: {} };
-  vm.runInNewContext(read('public/ru.js'), context);
+  vm.runInNewContext(read(`public/${language}.js`), context);
   const html = [...read('public/index.html').matchAll(/data-t="([^"]+)"/g)].map(([, text]) => text);
   const fromServer = ['Xatolik yuz berdi.', 'Mini App ma’lumotlari tasdiqlanmadi. Botni qaytadan oching.', 'Mini App sessiyasi eskirgan. Botni qaytadan oching.', 'Server tayyorlanmoqda. Birozdan so‘ng urinib ko‘ring.', 'Juda ko‘p so‘rov. Biroz kuting.'];
-  checkPairs(new Map(context.window.RU), [...keysIn(read('public/app.js')), ...html, ...fromServer]);
+  checkPairs(new Map(context.window[language.toUpperCase()]), [...keysIn(read('public/app.js')), ...html, ...fromServer]);
 });
 
 test('translations fit where Telegram shows them', () => {
   // A picture's caption holds 1024 characters, a pop-up over the chat 200.
-  for (const [uz, ru] of RU) if (/^👋|^📲 <b>Buyurtma|^🎮 <b>Buyurtma/.test(uz)) assert.ok(ru.length < 950, `${ru.length}: ${ru}`);
+  for (const [uz, ru] of [...RU, ...EN]) if (/^👋|^📲 <b>Buyurtma|^🎮 <b>Buyurtma/.test(uz)) assert.ok(ru.length < 950, `${ru.length}: ${ru}`);
   for (const text of files.flatMap((name) => [...read(`src/${name}`).matchAll(/AppError\(t`([^`]+)`/g)].map(([, text]) => text))) {
-    const ru = RU.get(text.replace(/\$\{[^}]*\}/g, () => '{0}'));
-    if (ru) assert.ok(ru.length <= 200, ru);
+    for (const dictionary of [RU, EN]) assert.ok((dictionary.get(text.replace(/\$\{[^}]*\}/g, () => '{0}')) ?? '').length <= 200, text);
   }
 });
 
@@ -88,11 +89,12 @@ test('the customer’s choice wins over the language of their Telegram', async (
   assert.equal(languageOf({ languageCode: 'ru' }), 'ru');
   assert.equal(languageOf({ languageCode: 'ru-RU' }), 'ru');
   assert.equal(languageOf({ languageCode: 'run' }), 'uz');
-  assert.equal(languageOf({ languageCode: 'en' }), 'uz');
+  assert.equal(languageOf({ languageCode: 'en' }), 'uz', 'many Uzbek customers use Telegram in English');
+  assert.equal(languageOf({ languageCode: 'ru', language: 'en' }), 'en');
   assert.equal(languageOf({ languageCode: 'ru', language: 'uz' }), 'uz');
   assert.equal(languageOf(null), 'uz');
   // Two customers at the same moment do not get each other's language.
   const ask = (language) => inLanguage(language, async () => (await new Promise((done) => setTimeout(done, 5)), t`so‘m`));
-  assert.deepEqual(await Promise.all([ask('ru'), ask('uz'), ask('ru')]), ['сум', 'so‘m', 'сум']);
+  assert.deepEqual(await Promise.all([ask('ru'), ask('uz'), ask('en')]), ['сум', 'so‘m', 'UZS']);
   assert.equal(t`Jami: ${5}`, 'Jami: 5');
 });

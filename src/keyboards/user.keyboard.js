@@ -4,7 +4,9 @@ import { isApprovalOpen, LOGIN_APPROVAL, missingSecret, requestedSecrets, SECRET
 import { isUnpaid } from '../services/order.service.js';
 import { orderEmoji } from '../utils/views.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
-import { t } from '../utils/i18n.js';
+import { LANGUAGES, t } from '../utils/i18n.js';
+
+const LANGUAGE_NAME = { uz: '🇺🇿 O‘zbek tili', ru: '🇷🇺 Русский язык', en: '🇬🇧 English' };
 
 export function mainMenuRows(botUsername, webAppUrl = null, language = 'uz') {
   const share = new URLSearchParams({
@@ -19,8 +21,8 @@ export function mainMenuRows(botUsername, webAppUrl = null, language = 'uz') {
     [btn(t`📢 Kanallarimiz`, 'j'), btn(t`⭐ Mijozlar fikri`, 'v:0')],
     [btn(t`📜 Qoidalar`, 'r'), btn(t`ℹ️ Biz haqimizda`, 'i')],
     [{ ...btn(t`💬 Qo‘llab-quvvatlash`, 's'), style: 'success' }],
-    // In the other language, for whoever cannot read the current one.
-    [language === 'ru' ? btn('🇺🇿 O‘zbek tili', 'l:uz') : btn('🇷🇺 Русский язык', 'l:ru')],
+    // Each in its own language, for whoever cannot read the current one.
+    LANGUAGES.filter((other) => other !== language).map((other) => btn(LANGUAGE_NAME[other], `l:${other}`)),
   ];
 }
 

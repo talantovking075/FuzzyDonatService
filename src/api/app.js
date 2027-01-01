@@ -1,5 +1,5 @@
 import express from 'express';
-import { setMenuButton } from '../config/bot.js';
+import { translateChat } from '../config/bot.js';
 import { isDatabaseReady } from '../config/database.js';
 import { PAYMENT_STATUS } from '../config/constants.js';
 import { LOGIN_APPROVAL } from '../config/secretFields.js';
@@ -141,7 +141,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
       const { language } = req.body ?? {};
       if (!LANGUAGES.includes(language)) throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
       await setLanguage(req.user._id, language);
-      if (env.WEBAPP_URL) inLanguage(language, () => setMenuButton(telegram, env.WEBAPP_URL, req.user.telegramId)).catch(() => {});
+      inLanguage(language, () => translateChat(telegram, env, req.user.telegramId));
       res.json({ language });
     }),
   );

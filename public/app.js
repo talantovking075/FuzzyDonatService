@@ -16,8 +16,9 @@ const state = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* ---------- language ---------- */
 
-// The texts are Uzbek; ru.js holds the Russian ones. Until the server tells the customer's choice, the last one
-// used on this device counts, then the language of Telegram. The admin panel is always Uzbek.
+// The texts are Uzbek; ru.js and en.js hold the translations. Until the server tells the customer's choice, the last
+// one used on this device counts, then a Russian Telegram means Russian. The admin panel is always Uzbek.
+const DICTIONARIES = { ru: window.RU, en: window.EN };
 let language = savedLanguage() ?? (/^ru\b/i.test(tg?.initDataUnsafe?.user?.language_code ?? '') ? 'ru' : 'uz');
 
 function savedLanguage() {
@@ -31,7 +32,7 @@ function savedLanguage() {
 /** Translates an Uzbek text: a template tagged with t, or t(label). Without a translation it stays Uzbek. */
 function t(source, ...values) {
   const text = Array.isArray(source) ? source.reduce((all, part, index) => `${all}{${index - 1}}${part}`) : source;
-  return ((language === 'ru' && window.RU?.get(text)) || text).replace(/\{(\d)\}/g, (match, index) => String(values[index] ?? match));
+  return (DICTIONARIES[language]?.get(text) ?? text).replace(/\{(\d)\}/g, (match, index) => String(values[index] ?? match));
 }
 
 /** Uses the language for everything outside the views: header, tab bar, <html lang>. */

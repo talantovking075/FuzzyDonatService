@@ -31,16 +31,16 @@ export function createTelegraf(env) {
   return bot;
 }
 
+const customerCommands = () => [
+  { command: 'start', description: t`Asosiy menyu` },
+  { command: 'cancel', description: t`Joriy amalni bekor qilish` },
+];
+
 /** The "/" command menu. /admin is only shown to the Super Admin. */
 export async function publishCommands(telegram, adminId) {
-  const commands = [
-    { command: 'start', description: 'Asosiy menyu' },
-    { command: 'cancel', description: 'Joriy amalni bekor qilish' },
-  ];
-  await telegram.setMyCommands(commands);
-  const russian = inLanguage('ru', () => commands.map(({ command, description }) => ({ command, description: t(description) })));
-  await telegram.setMyCommands(russian, { language_code: 'ru' });
-  await telegram.setMyCommands([...commands, { command: 'admin', description: 'Admin panel' }], {
+  await telegram.setMyCommands(customerCommands());
+  await telegram.setMyCommands(inLanguage('ru', customerCommands), { language_code: 'ru' });
+  await telegram.setMyCommands([...customerCommands(), { command: 'admin', description: 'Admin panel' }], {
     scope: { type: 'chat', chat_id: adminId },
   });
 }
@@ -48,3 +48,12 @@ export async function publishCommands(telegram, adminId) {
 /** Points the chat menu button at the Mini App, so every user has a one-tap entry to the shop. With `chatId` only for that customer. */
 export const setMenuButton = (telegram, url, chatId) =>
   telegram.setChatMenuButton({ ...(chatId && { chatId }), menuButton: { type: 'web_app', text: t`🛍 Do‘kon`, web_app: { url } } });
+
+/** After a customer has chosen a language: their "/" commands and menu button. Only labels, so a failure does not matter. */
+export async function translateChat(telegram, { WEBAPP_URL, ADMIN_TELEGRAM_ID }, chatId) {
+  const isAdmin = String(chatId) === String(ADMIN_TELEGRAM_ID); // keeps the list with /admin
+  await Promise.allSettled([
+    !isAdmin && telegram.setMyCommands(customerCommands(), { scope: { type: 'chat', chat_id: chatId } }),
+    WEBAPP_URL && setMenuButton(telegram, WEBAPP_URL, chatId),
+  ]);
+}
