@@ -5,10 +5,15 @@ import { endConversation, setConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { messageOptions, render } from '../utils/telegram.js';
 import { parseLongText } from '../utils/validateInput.js';
+import { t } from '../utils/i18n.js';
 
 const FLOW = 'admin:rules';
 
-const rulesText = async () => `📜 <b>Qoidalar. O‘qishingiz shart!</b>\n\n${escapeHTML(await getSetting(RULES_KEY, 'Hali kiritilmagan.'))}`;
+/** Translated paragraph by paragraph: one the admin has rewritten stays as written, the others are still translated. */
+const rulesText = async () => {
+  const rules = (await getSetting(RULES_KEY, 'Hali kiritilmagan.')).split('\n').map((line) => t(line));
+  return `${t`📜 <b>Qoidalar. O‘qishingiz shart!</b>`}\n\n${escapeHTML(rules.join('\n'))}`;
+};
 
 export function registerRulesHandlers(bot) {
   bot.action('r', async (ctx) => render(ctx, await rulesText(), backToMainRows()));

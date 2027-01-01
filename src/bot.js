@@ -18,13 +18,14 @@ import { registerStartHandlers, showMainMenu } from './handlers/start.handler.js
 import { adminOnly, isAdmin } from './middlewares/admin.middleware.js';
 import { answerCallbacks, handleUnexpectedError, showAppErrors } from './middlewares/error.middleware.js';
 import { session } from './middlewares/session.middleware.js';
-import { loadUser, oneAtATime, privateChatsOnly, rateLimit, rejectBanned, trackBlocking } from './middlewares/user.middleware.js';
+import { loadUser, oneAtATime, privateChatsOnly, rateLimit, rejectBanned, speakLanguage, trackBlocking } from './middlewares/user.middleware.js';
 import { createBroadcastService } from './services/broadcast.service.js';
 import { createNotificationService } from './services/notification.service.js';
 import { createReminderService } from './services/reminder.service.js';
 import { createSecretService } from './services/secret.service.js';
 import { AppError } from './utils/AppError.js';
 import { endConversation } from './utils/conversation.js';
+import { inLanguage, t } from './utils/i18n.js';
 
 /** Builds the bot with all handlers. Does not connect to anything yet. */
 export function createBot(env) {
@@ -41,7 +42,7 @@ export function createBot(env) {
   bot.catch(handleUnexpectedError);
   // So keyboards can offer the Mini App button without threading env through every handler.
   bot.use((ctx, next) => ((ctx.webAppUrl = env.WEBAPP_URL || null), next()));
-  bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, rejectBanned(adminId), session, showAppErrors);
+  bot.use(privateChatsOnly, rateLimit(adminId), oneAtATime(), trackBlocking, answerCallbacks, loadUser, speakLanguage, rejectBanned(adminId), session, showAppErrors);
 
   // Every admin command and button passes this guard before any admin handler can see it.
   bot.command('admin', adminOnly(adminId));
@@ -68,7 +69,7 @@ export function createBot(env) {
 
   bot.action('noop', () => {});
   bot.on('callback_query', () => {
-    throw new AppError('Bu tugma eskirgan. /start buyrug‘ini yuboring.');
+    throw new AppError(t`Bu tugma eskirgan. /start buyrug‘ini yuboring.`);
   });
 
   bot.on('message', async (ctx) => {
@@ -77,13 +78,13 @@ export function createBot(env) {
     const flow = flows.get(flowName);
     if (!flow || (flowName.startsWith('admin:') && !isAdmin(ctx, adminId))) {
       endConversation(ctx);
-      if (ctx.sessionExpired) await ctx.reply('⌛️ Oldingi amal muddati tugagan. Qaytadan boshlang.');
+      if (ctx.sessionExpired) await ctx.reply(t`⌛️ Oldingi amal muddati tugagan. Qaytadan boshlang.`);
       await showMainMenu(ctx);
       return;
     }
-    if (text?.startsWith('/') && !flow.rawText) throw new AppError('Avval joriy amalni yakunlang yoki /cancel yuboring.');
-    if (!text && !flow.anyMessage) throw new AppError('Iltimos, matn yuboring.');
-    await flow.handle(ctx, text);
+    if (text?.startsWith('/') && !flow.rawText) throw new AppError(t`Avval joriy amalni yakunlang yoki /cancel yuboring.`);
+    if (!text && !flow.anyMessage) throw new AppError(t`Iltimos, matn yuboring.`);
+    await (flowName.startsWith('admin:') ? inLanguage('uz', () => flow.handle(ctx, text)) : flow.handle(ctx, text));
   });
 
   return { bot, notifier, broadcaster, reminders, secrets };

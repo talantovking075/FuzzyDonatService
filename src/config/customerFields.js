@@ -1,4 +1,5 @@
 import { AppError } from '../utils/AppError.js';
+import { t } from '../utils/i18n.js';
 
 /**
  * What the customer has to provide so an order can be delivered.
@@ -86,7 +87,7 @@ export const CUSTOMER_FIELDS = Object.freeze({
     parse: (raw) => {
       const value = raw.trim().replace(/\s+/g, ' ');
       if (SECRET_WORDS.test(value)) {
-        throw new AppError('🔒 Parol yoki maxfiy kodlarni bu yerga yozmang!');
+        throw new AppError(t`🔒 Parol yoki maxfiy kodlarni bu yerga yozmang!`);
       }
       return value.length >= 3 && value.length <= 200 ? value : null;
     },
@@ -97,8 +98,8 @@ export const CUSTOMER_FIELD_KEYS = Object.keys(CUSTOMER_FIELDS);
 
 export function parseCustomerField(key, raw) {
   const field = CUSTOMER_FIELDS[key];
-  if (!field) throw new AppError('Mahsulot sozlamasi o‘zgargan. Buyurtmani qaytadan boshlang.');
+  if (!field) throw new AppError(t`Mahsulot sozlamasi o‘zgargan. Buyurtmani qaytadan boshlang.`);
   const value = typeof raw === 'string' ? field.parse(raw) : null;
-  if (!value) throw new AppError(`${field.label} noto‘g‘ri kiritildi. Namuna: ${field.example}`);
+  if (!value) throw new AppError(t`${t(field.label)} noto‘g‘ri kiritildi. Namuna: ${field.example}`);
   return value;
 }

@@ -1,3 +1,5 @@
+import { t } from '../utils/i18n.js';
+
 // Every keyboard function returns rows, i.e. the value of Telegram's `inline_keyboard`.
 //
 // Callback data prefixes:
@@ -8,7 +10,7 @@
 
 export const btn = (text, data) => ({ text, callback_data: data });
 
-export const mainMenuButton = () => btn('🏠 Asosiy menyu', 'm');
+export const mainMenuButton = () => btn(t`🏠 Asosiy menyu`, 'm');
 
 /** Previous/next row; empty when everything fits on one page. */
 export function pagerRow(prefix, { page, pages }) {

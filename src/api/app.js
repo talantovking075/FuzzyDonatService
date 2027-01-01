@@ -1,4 +1,5 @@
 import express from 'express';
+import { setMenuButton } from '../config/bot.js';
 import { isDatabaseReady } from '../config/database.js';
 import { PAYMENT_STATUS } from '../config/constants.js';
 import { LOGIN_APPROVAL } from '../config/secretFields.js';
@@ -14,13 +15,14 @@ import {
 import { getActiveGame, listActiveGames } from '../services/game.service.js';
 import { getProductImage, listActiveProducts } from '../services/product.service.js';
 import { getPaymentDetails, getPaymentProvider } from '../services/payment/index.js';
-import { registerUser } from '../services/user.service.js';
+import { registerUser, setLanguage } from '../services/user.service.js';
 import { AppError } from '../utils/AppError.js';
 import { verifyInitData } from '../utils/initData.js';
 import { logger } from '../utils/logger.js';
 import { collectPages, pageFromQuery, pageInfo } from '../utils/paginate.js';
 import { createAdminRouter } from './admin.js';
 import { fieldMeta, serializeGame, serializeOrder } from './serialize.js';
+import { inLanguage, LANGUAGES, languageOf, t } from '../utils/i18n.js';
 
 /** Every active product of a category, following the catalog's own pagination. */
 const allActiveProducts = (gameId) => collectPages((page) => listActiveProducts(gameId, page));
@@ -57,10 +59,10 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
   const router = express.Router();
   const rateLimit = createLimiter();
   const route = (handler) => (req, res, next) => {
-    Promise.resolve(handler(req, res, next)).catch((error) => {
+    Promise.resolve(inLanguage(req.language, () => handler(req, res, next))).catch((error) => {
       if (error instanceof AppError) return res.status(400).json({ error: error.message });
       logger.error('Mini App request failed', error);
-      res.status(500).json({ error: 'Kutilmagan xatolik. Birozdan so‘ng urinib ko‘ring.' });
+      res.status(500).json({ error: inLanguage(req.language, () => t`Kutilmagan xatolik. Birozdan so‘ng urinib ko‘ring.`) });
     });
   };
 
@@ -95,8 +97,9 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res, next) => {
       const tgUser = verifyInitData(req.get('x-telegram-init-data'), env.BOT_TOKEN);
       if (!rateLimit(`r:${tgUser.id}`, 150, 60_000)) throw new AppError('Juda ko‘p so‘rov. Biroz kuting.');
-      const user = await registerUser({ id: tgUser.id, username: tgUser.username, first_name: tgUser.first_name });
-      if (user.bannedAt) throw new AppError('Akkauntingiz bloklangan. Admin bilan bog‘laning.');
+      const user = await registerUser({ id: tgUser.id, username: tgUser.username, first_name: tgUser.first_name, language_code: tgUser.language_code });
+      req.language = languageOf(user);
+      if (user.bannedAt) throw new AppError(inLanguage(req.language, () => t`Akkauntingiz bloklangan. Admin bilan bog‘laning.`));
       req.user = user;
       req.tgUser = tgUser;
       next();
@@ -104,14 +107,18 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
   );
 
   // The admin panel: only reachable by the configured admin; the gate lives inside the admin router.
-  if (broadcaster) router.use('/admin', createAdminRouter({ env, route, limit: rateLimit, telegram, notifier, secrets, broadcaster }));
+  const inUzbek = (req, res, next) => {
+    req.language = 'uz';
+    next();
+  };
+  if (broadcaster) router.use('/admin', inUzbek, createAdminRouter({ env, route, limit: rateLimit, telegram, notifier, secrets, broadcaster }));
 
   const write = (req) => {
-    if (!rateLimit(`w:${req.tgUser.id}`, 20, 60_000)) throw new AppError('Juda tez-tez buyurtma qilyapsiz. Biroz kuting.');
+    if (!rateLimit(`w:${req.tgUser.id}`, 20, 60_000)) throw new AppError(t`Juda tez-tez buyurtma qilyapsiz. Biroz kuting.`);
   };
   // Lighter limit for the interactive login steps (toggling experiences, tapping approve, sending a code).
   const interact = (req) => {
-    if (!rateLimit(`a:${req.tgUser.id}`, 60, 60_000)) throw new AppError('Juda ko‘p urinish. Biroz kuting.');
+    if (!rateLimit(`a:${req.tgUser.id}`, 60, 60_000)) throw new AppError(t`Juda ko‘p urinish. Biroz kuting.`);
   };
 
   router.get(
@@ -121,7 +128,21 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
         shopName: 'FUZZY PAY',
         admin: env.ADMIN_TELEGRAM_ID,
         user: { telegramId: req.user.telegramId, firstName: req.user.firstName, username: req.user.username },
+        language: req.language,
       });
+    }),
+  );
+
+  router.post(
+    '/language',
+    express.json({ limit: '1kb' }),
+    route(async (req, res) => {
+      interact(req);
+      const { language } = req.body ?? {};
+      if (!LANGUAGES.includes(language)) throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
+      await setLanguage(req.user._id, language);
+      if (env.WEBAPP_URL) inLanguage(language, () => setMenuButton(telegram, env.WEBAPP_URL, req.user.telegramId)).catch(() => {});
+      res.json({ language });
     }),
   );
 
@@ -178,13 +199,13 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       write(req);
       const { items, answers, idempotencyKey } = req.body ?? {};
-      if (!/^[a-f\d]{16,64}$/i.test(idempotencyKey ?? '')) throw new AppError('Buyurtmani qaytadan boshlang.');
-      if (!Array.isArray(items) || items.length === 0 || items.length > 10) throw new AppError('Savat bo‘sh yoki juda katta.');
+      if (!/^[a-f\d]{16,64}$/i.test(idempotencyKey ?? '')) throw new AppError(t`Buyurtmani qaytadan boshlang.`);
+      if (!Array.isArray(items) || items.length === 0 || items.length > 10) throw new AppError(t`Savat bo‘sh yoki juda katta.`);
       const clean = items.map((item) => {
         const quantity = Number(item?.quantity);
         const price = Number(item?.price);
         if (!/^[a-f\d]{24}$/i.test(item?.productId ?? '') || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || !Number.isInteger(price) || price < 1) {
-          throw new AppError('Savat ma’lumotlari noto‘g‘ri. Savatni qaytadan oching.');
+          throw new AppError(t`Savat ma’lumotlari noto‘g‘ri. Savatni qaytadan oching.`);
         }
         return { productId: String(item.productId), quantity, price };
       });
@@ -198,7 +219,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
         idempotencyKey,
         paymentProvider: await getPaymentProvider(),
       });
-      if (changed) return res.status(409).json({ changed: true, error: 'Narx yoki mahsulot o‘zgardi. Savatni qaytadan oching.' });
+      if (changed) return res.status(409).json({ changed: true, error: t`Narx yoki mahsulot o‘zgardi. Savatni qaytadan oching.` });
 
       const needsPayment = order.paymentStatus === PAYMENT_STATUS.AWAITING;
       if (!needsPayment && created) await notifier.newOrder(order, req.user);
@@ -217,15 +238,15 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       write(req);
       const kind = RECEIPT_TYPES[(req.get('content-type') ?? '').split(';')[0].trim().toLowerCase()];
-      if (!kind) throw new AppError('Faqat rasm (JPG/PNG) yoki PDF yuboring.');
-      if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError('Chek fayli bo‘sh.');
+      if (!kind) throw new AppError(t`Faqat rasm (JPG/PNG) yoki PDF yuboring.`);
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(t`Chek fayli bo‘sh.`);
 
       // Confirm the order is this customer's and still awaiting payment before spending a Telegram upload on it.
       const order = await getCustomerOrder(req.user._id, req.params.id);
-      if (!isUnpaid(order)) throw new AppError('Bu buyurtma uchun to‘lov kutilmayapti.');
+      if (!isUnpaid(order)) throw new AppError(t`Bu buyurtma uchun to‘lov kutilmayapti.`);
 
       const file = { source: req.body };
-      const caption = `🧾 Chek: ${order.orderNumber}`;
+      const caption = t`🧾 Chek: ${order.orderNumber}`;
       let message;
       try {
         message =
@@ -234,7 +255,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
             : await telegram.sendDocument(req.user.telegramId, { ...file, filename: 'chek.pdf' }, { caption });
       } catch (error) {
         logger.warn('Mini App receipt upload could not be delivered', { order: order.orderNumber, reason: error.message });
-        throw new AppError('Chekni yuklab bo‘lmadi. Botni oching va chekni chatga yuboring.');
+        throw new AppError(t`Chekni yuklab bo‘lmadi. Botni oching va chekni chatga yuboring.`);
       }
       const sent = kind === 'photo' ? message.photo.at(-1) : message.document;
       const proof = { kind, fileId: sent.file_id, fileUniqueId: sent.file_unique_id };
@@ -260,7 +281,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       write(req);
       const { key, value } = req.body ?? {};
-      if (typeof key !== 'string' || typeof value !== 'string') throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      if (typeof key !== 'string' || typeof value !== 'string') throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
       // secrets.save re-checks that this order still needs this key and validates the value (throws on a bad one).
       const order = await secrets.save(req.user._id, req.params.id, key, value);
       if (!isUnpaid(order)) await notifier.secretReceived(order, key);
@@ -275,7 +296,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       interact(req);
       const { key } = req.body ?? {};
-      if (typeof key !== 'string') throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      if (typeof key !== 'string') throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
       const order = await secrets.reportMissing(req.user._id, req.params.id, key);
       res.json({ order: serializeOrder(order) });
     }),
@@ -288,7 +309,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       interact(req);
       const { answer } = req.body ?? {};
-      if (!Object.values(LOGIN_APPROVAL).includes(answer)) throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      if (!Object.values(LOGIN_APPROVAL).includes(answer)) throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
       const order = await secrets.answerApproval(req.user._id, req.params.id, answer);
       res.json({ order: serializeOrder(order) });
     }),
@@ -301,7 +322,7 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       interact(req);
       const n = Number(req.body?.n);
-      if (!Number.isInteger(n) || n < 1 || n > 6) throw new AppError('Ma’lumot noto‘g‘ri yuborildi.');
+      if (!Number.isInteger(n) || n < 1 || n > 6) throw new AppError(t`Ma’lumot noto‘g‘ri yuborildi.`);
       const order = await secrets.toggleExperience(req.user._id, req.params.id, n);
       res.json({ order: serializeOrder(order) });
     }),
@@ -322,16 +343,16 @@ export function createApiRouter({ env, telegram, notifier, secrets, broadcaster 
     route(async (req, res) => {
       const order = await getCustomerOrder(req.user._id, req.params.id);
       const fileId = order.experienceCheck && !order.experienceCheck.answeredAt ? order.experienceCheck.photoFileId : null;
-      if (!fileId) throw new AppError('Rasm topilmadi.');
+      if (!fileId) throw new AppError(t`Rasm topilmadi.`);
       let link;
       try {
         link = await telegram.getFileLink(fileId);
       } catch (error) {
         logger.warn('Experience photo link could not be fetched', { order: order.orderNumber, reason: error.message });
-        throw new AppError('Rasmni yuklab bo‘lmadi.');
+        throw new AppError(t`Rasmni yuklab bo‘lmadi.`);
       }
       const upstream = await fetch(String(link));
-      if (!upstream.ok) throw new AppError('Rasmni yuklab bo‘lmadi.');
+      if (!upstream.ok) throw new AppError(t`Rasmni yuklab bo‘lmadi.`);
       res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'image/jpeg');
       res.setHeader('Cache-Control', 'no-store');
       const buffer = Buffer.from(await upstream.arrayBuffer());

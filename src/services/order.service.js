@@ -7,6 +7,7 @@ import { generateOrderNumber } from '../utils/generateOrderNumber.js';
 import { paginate } from '../utils/paginate.js';
 import { logAdminAction } from './admin-log.service.js';
 import { resolveLines } from './product.service.js';
+import { t } from '../utils/i18n.js';
 
 const OPEN_STATUSES = [ORDER_STATUS.PENDING, ORDER_STATUS.CONFIRMED, ORDER_STATUS.PROCESSING];
 /** A finished order keeps what was bought and the price; all account data is erased. */
@@ -50,7 +51,7 @@ export const findByIdempotencyKey = (userId, idempotencyKey) => Order.findOne({ 
 export async function getOrderLines(items) {
   const lines = await resolveLines(items);
   if (lines.length === 0 || lines.length !== items.length) {
-    throw new AppError('Tanlangan mahsulotlardan biri endi sotuvda yo‘q. 🧺 Savatni qaytadan oching.');
+    throw new AppError(t`Tanlangan mahsulotlardan biri endi sotuvda yo‘q. 🧺 Savatni qaytadan oching.`);
   }
   return lines;
 }
@@ -70,7 +71,7 @@ export async function createOrder({ user, items, shownOffer, answers, idempotenc
 
   const openOrders = await Order.countDocuments({ userId: user._id, status: { $in: OPEN_STATUSES } });
   if (openOrders >= MAX_OPEN_ORDERS) {
-    throw new AppError(`Sizda ${openOrders} ta yakunlanmagan buyurtma bor. Avval ularni yakunlang yoki bekor qiling.`);
+    throw new AppError(t`Sizda ${openOrders} ta yakunlanmagan buyurtma bor. Avval ularni yakunlang yoki bekor qiling.`);
   }
 
   for (let attempt = 1; ; attempt += 1) {
@@ -114,7 +115,7 @@ export async function submitPaymentProof(userId, orderId, proof) {
     { $set: { paymentStatus: PAYMENT_STATUS.REVIEW, paymentProof: { ...proof, submittedAt: new Date() }, adminNotified: false }, $unset: { reviewRemindedAt: 1 } },
     { runValidators: true, returnDocument: 'after' },
   );
-  if (!order) throw new AppError('Bu buyurtma uchun chek kutilmayapti. 📦 Mening buyurtmalarim bo‘limini tekshiring.');
+  if (!order) throw new AppError(t`Bu buyurtma uchun chek kutilmayapti. 📦 Mening buyurtmalarim bo‘limini tekshiring.`);
   return order;
 }
 
@@ -132,7 +133,7 @@ export async function cancelUnpaidOrder(userId, orderId) {
     { $set: { status: ORDER_STATUS.CANCELLED, ...ERASED } },
     { returnDocument: 'after', overwriteImmutable: true },
   );
-  if (!order) throw new AppError('Bu buyurtmani endi bekor qilib bo‘lmaydi. Adminga yozing.');
+  if (!order) throw new AppError(t`Bu buyurtmani endi bekor qilib bo‘lmaydi. Adminga yozing.`);
   return order;
 }
 
@@ -203,7 +204,7 @@ export async function getCustomerSummary(userId) {
 
 export async function getCustomerOrder(userId, orderId) {
   const order = await Order.findOne({ _id: orderId, userId });
-  if (!order) throw new AppError('Buyurtma topilmadi.');
+  if (!order) throw new AppError(t`Buyurtma topilmadi.`);
   return order;
 }
 
@@ -247,7 +248,7 @@ export async function clearOrders(expected, adminId) {
 
 export async function getOrder(id) {
   const order = await Order.findById(id).populate('userId');
-  if (!order) throw new AppError('Buyurtma topilmadi.');
+  if (!order) throw new AppError(t`Buyurtma topilmadi.`);
   return order;
 }
 

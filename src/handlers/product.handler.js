@@ -6,6 +6,7 @@ import { escapeHTML } from '../utils/escapeHTML.js';
 import { formatPrice } from '../utils/formatPrice.js';
 import { render } from '../utils/telegram.js';
 import { itemsSummary } from '../utils/views.js';
+import { t } from '../utils/i18n.js';
 
 async function showProduct(ctx, productId) {
   const { product, game } = await getPurchasable(productId);
@@ -15,21 +16,21 @@ async function showProduct(ctx, productId) {
     ctx,
     `${escapeHTML(game.emoji)} <b>${escapeHTML(game.name)}</b>
 
-📦 Mahsulot: <b>${escapeHTML(product.name)}</b>
-💰 Narx: <b>${formatPrice(product.price)}</b>${inCart > 0 ? `\n🧺 Savatda: <b>${inCart} ta</b>` : ''}`,
+${t`📦 Mahsulot: <b>${escapeHTML(product.name)}</b>
+💰 Narx: <b>${formatPrice(product.price)}</b>`}${inCart > 0 ? `\n${t`🧺 Savatda: <b>${inCart} ta</b>`}` : ''}`,
     productRows(product, lines.length),
   );
 }
 
 async function showCart(ctx) {
   const { lines, removed } = await getCart(ctx.from.id);
-  const notice = removed > 0 ? '⚠️ Sotuvdan olingan mahsulotlar savatdan chiqarildi.\n\n' : '';
+  const notice = removed > 0 ? t`⚠️ Sotuvdan olingan mahsulotlar savatdan chiqarildi.\n\n` : '';
   if (lines.length === 0) {
-    await render(ctx, `${notice}🧺 <b>Savat bo‘sh</b>\n\nMahsulot tanlang va savatga qo‘shing.`, emptyCartRows());
+    await render(ctx, notice + t`🧺 <b>Savat bo‘sh</b>\n\nMahsulot tanlang va savatga qo‘shing.`, emptyCartRows());
     return;
   }
   const items = toOrderItems(lines);
-  await render(ctx, `${notice}🧺 <b>Savat</b>\n\n${itemsSummary(items, totalOf(items))}`, cartRows(lines));
+  await render(ctx, `${notice}${t`🧺 <b>Savat</b>`}\n\n${itemsSummary(items, totalOf(items))}`, cartRows(lines));
 }
 
 export function registerProductHandlers(bot) {
@@ -37,7 +38,7 @@ export function registerProductHandlers(bot) {
 
   bot.action(/^k:a:([a-f\d]{24})$/, async (ctx) => {
     const quantity = await changeQuantity(ctx.from.id, ctx.match[1], 1);
-    await ctx.answerCbQuery(`✅ Savatga qo‘shildi (${quantity} ta)`);
+    await ctx.answerCbQuery(t`✅ Savatga qo‘shildi (${quantity} ta)`);
     await showProduct(ctx, ctx.match[1]);
   });
 

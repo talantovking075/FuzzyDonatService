@@ -1,14 +1,16 @@
+import { setMenuButton } from '../config/bot.js';
 import { backToMainRows, channelRows, mainMenuRows, profileRows, supportRows } from '../keyboards/user.keyboard.js';
 import { getCustomerSummary } from '../services/order.service.js';
 import { getSetting } from '../services/setting.service.js';
-import { findByTelegramId } from '../services/user.service.js';
+import { findByTelegramId, setLanguage } from '../services/user.service.js';
 import { endConversation } from '../utils/conversation.js';
 import { escapeHTML } from '../utils/escapeHTML.js';
 import { formatDate } from '../utils/formatDate.js';
 import { removePressedMessage, render } from '../utils/telegram.js';
 import { createPhoto } from '../utils/photo.js';
+import { inLanguage, LANGUAGES, languageOf, t } from '../utils/i18n.js';
 
-const welcomeText = (name) => `👋 <b>Xush kelibsiz${name ? `, ${escapeHTML(name)}` : ''}!</b>
+const welcomeText = (name) => t`👋 <b>Xush kelibsiz${name ? ', ' + escapeHTML(name) : ''}!</b>
 
 <b>FUZZY PAY</b> — Donat Servis sizga o‘z xizmatlarini taqdim etadi!
 
@@ -33,7 +35,7 @@ const ABOUT = 'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘
 
 export async function showMainMenu(ctx) {
   const text = welcomeText(ctx.from.first_name);
-  const rows = mainMenuRows(ctx.me, ctx.webAppUrl);
+  const rows = mainMenuRows(ctx.me, ctx.webAppUrl, languageOf(ctx.user));
   if (!(await welcomePhoto.send(ctx.telegram, ctx.chat.id, text, rows))) {
     await render(ctx, text, rows);
     return;
@@ -41,14 +43,26 @@ export async function showMainMenu(ctx) {
   if (ctx.callbackQuery) await removePressedMessage(ctx);
 }
 
+/** The shop button next to the text field. Only a label, so a failure does not matter. */
+const translateMenuButton = async (ctx) => ctx.webAppUrl && setMenuButton(ctx.telegram, ctx.webAppUrl, ctx.chat.id).catch(() => {});
+
 export function registerStartHandlers(bot, { env }) {
   bot.start(async (ctx) => {
     endConversation(ctx);
     await showMainMenu(ctx);
+    if (languageOf(ctx.user) !== 'uz') await translateMenuButton(ctx);
+  });
+
+  bot.action(new RegExp(`^l:(${LANGUAGES.join('|')})$`), async (ctx) => {
+    ctx.user = await setLanguage(ctx.user._id, ctx.match[1]);
+    await inLanguage(ctx.user.language, async () => {
+      await showMainMenu(ctx);
+      await translateMenuButton(ctx);
+    });
   });
 
   bot.command('cancel', async (ctx) => {
-    if (ctx.session) await ctx.reply('❌ Amal bekor qilindi.');
+    if (ctx.session) await ctx.reply(t`❌ Amal bekor qilindi.`);
     endConversation(ctx);
     await showMainMenu(ctx);
   });
@@ -60,7 +74,7 @@ export function registerStartHandlers(bot, { env }) {
     const username = ctx.user.username ? `\n🔗 Username: @${escapeHTML(ctx.user.username)}` : '';
     await render(
       ctx,
-      `👤 <b>Profil</b>
+      t`👤 <b>Profil</b>
 
 🙋 Ism: <b>${escapeHTML(ctx.user.firstName)}</b>${username}
 🆔 Telegram ID: <code>${ctx.user.telegramId}</code>
@@ -75,10 +89,10 @@ export function registerStartHandlers(bot, { env }) {
 
   bot.action('s', async (ctx) => {
     const admin = await findByTelegramId(env.ADMIN_TELEGRAM_ID);
-    const link = admin?.username ? '' : `\n\n👤 <a href="tg://user?id=${env.ADMIN_TELEGRAM_ID}">Admin</a>`;
+    const link = admin?.username ? '' : `\n\n👤 <a href="tg://user?id=${env.ADMIN_TELEGRAM_ID}">${t`Admin`}</a>`;
     await render(
       ctx,
-      `📞 <b>Admin bilan aloqa</b>
+      t`📞 <b>Admin bilan aloqa</b>
 
 Savol yoki muammo bo‘lsa, adminga yozing. Buyurtma bo‘yicha yozayotganda buyurtma raqamini ham yuboring (masalan, FZ-000001).${link}
 
@@ -88,10 +102,10 @@ Savol yoki muammo bo‘lsa, adminga yozing. Buyurtma bo‘yicha yozayotganda buy
   });
 
   bot.action('j', async (ctx) => {
-    await render(ctx, '📢 <b>Kanallarimiz</b>\n\nYangiliklar va aksiyalarni o‘tkazib yubormaslik uchun obuna bo‘ling 👇', channelRows());
+    await render(ctx, t`📢 <b>Kanallarimiz</b>\n\nYangiliklar va aksiyalarni o‘tkazib yubormaslik uchun obuna bo‘ling 👇`, channelRows());
   });
 
   bot.action('i', async (ctx) => {
-    await render(ctx, `ℹ️ <b>Biz haqimizda</b>\n\n${escapeHTML(await getSetting('about_text', ABOUT))}`, backToMainRows());
+    await render(ctx, `${t`ℹ️ <b>Biz haqimizda</b>`}\n\n${escapeHTML(t(await getSetting('about_text', ABOUT)))}`, backToMainRows());
   });
 }

@@ -8,6 +8,7 @@ import { paginate } from '../utils/paginate.js';
 import { publicReviewText } from '../utils/views.js';
 import { logAdminAction } from './admin-log.service.js';
 import { getCustomerOrder, getOrder } from './order.service.js';
+import { t } from '../utils/i18n.js';
 
 const WITH_TEXT = { 'review.text': { $exists: true } };
 const newestFirst = { 'review.createdAt': -1, _id: -1 };
@@ -21,7 +22,7 @@ export async function rateOrder(userId, orderId, rating) {
   );
   if (order) return order;
   await getCustomerOrder(userId, orderId);
-  throw new AppError('Bu buyurtma allaqachon baholangan yoki hali bajarilmagan.');
+  throw new AppError(t`Bu buyurtma allaqachon baholangan yoki hali bajarilmagan.`);
 }
 
 export async function addReviewText(userId, orderId, { text, anonymous }) {
@@ -30,7 +31,7 @@ export async function addReviewText(userId, orderId, { text, anonymous }) {
     { $set: { 'review.text': text, 'review.anonymous': anonymous, 'review.status': REVIEW_STATUS.PENDING } },
     { returnDocument: 'after', runValidators: true },
   );
-  if (!order) throw new AppError('Bu buyurtma uchun fikr allaqachon yuborilgan.');
+  if (!order) throw new AppError(t`Bu buyurtma uchun fikr allaqachon yuborilgan.`);
   return order;
 }
 

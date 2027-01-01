@@ -9,6 +9,7 @@ import { endConversation, getConversation, setConversation } from '../utils/conv
 import { render } from '../utils/telegram.js';
 import { parseText } from '../utils/validateInput.js';
 import { adminReviewText, customerOrderText, publicReviewText, ratingSummary, stars } from '../utils/views.js';
+import { t } from '../utils/i18n.js';
 
 const FLOW = 'review';
 /** The admin hears about these at once, also without a text. */
@@ -19,24 +20,24 @@ export function registerReviewHandlers(bot, { flows, notifier }) {
   bot.action(/^v:(\d{1,4})$/, async (ctx) => {
     const [rating, reviews] = await Promise.all([getRating(), listPublishedReviews(Number(ctx.match[1]))]);
     const list = reviews.items.map(publicReviewText).join('\n\n➖➖➖\n\n');
-    await render(ctx, `⭐ <b>Mijozlar fikri</b>\n${ratingSummary(rating)}\n\n${list || 'Hali fikrlar yo‘q. Birinchi bo‘lib siz yozing!'}`, publicReviewsRows(reviews));
+    await render(ctx, `${t`⭐ <b>Mijozlar fikri</b>`}\n${ratingSummary(rating)}\n\n${list || t`Hali fikrlar yo‘q. Birinchi bo‘lib siz yozing!`}`, publicReviewsRows(reviews));
   });
 
   // --- Rating a completed order
   bot.action(/^e:([a-f\d]{24})$/, async (ctx) => {
     const order = await getCustomerOrder(ctx.user._id, ctx.match[1]);
-    if (order.status !== ORDER_STATUS.COMPLETED) throw new AppError('Buyurtma bajarilgach baholaysiz.');
-    await render(ctx, `⭐ <b>Buyurtma ${order.orderNumber}</b>\n\nXizmatimizni baholang 👇`, ratingRows(order));
+    if (order.status !== ORDER_STATUS.COMPLETED) throw new AppError(t`Buyurtma bajarilgach baholaysiz.`);
+    await render(ctx, t`⭐ <b>Buyurtma ${order.orderNumber}</b>\n\nXizmatimizni baholang 👇`, ratingRows(order));
   });
 
   const askText = (ctx, order, anonymous) =>
     render(
       ctx,
-      `${stars(order.review.rating)}\n<b>Rahmat, bahoingiz saqlandi!</b>
+      t`${stars(order.review.rating)}\n<b>Rahmat, bahoingiz saqlandi!</b>
 
 ✍️ Endi ikki og‘iz fikr yozing (500 belgigacha). Yozmasangiz ham bo‘ladi.
 
-📢 Admin tasdiqlasa, fikringiz botda va @${REVIEW_CHANNEL} kanalida <b>${anonymous ? 'ismingizsiz' : 'ismingiz bilan'}</b> chiqadi. Parol, telefon yoki karta raqamini yozmang.`,
+📢 Admin tasdiqlasa, fikringiz botda va @${REVIEW_CHANNEL} kanalida <b>${anonymous ? t('ismingizsiz') : t('ismingiz bilan')}</b> chiqadi. Parol, telefon yoki karta raqamini yozmang.`,
       reviewInputRows(order, anonymous),
     );
 
@@ -50,7 +51,7 @@ export function registerReviewHandlers(bot, { flows, notifier }) {
 
   bot.action('f:an', async (ctx) => {
     const data = getConversation(ctx, FLOW);
-    if (!data) throw new AppError('Bu tugma eskirgan.');
+    if (!data) throw new AppError(t`Bu tugma eskirgan.`);
     data.anonymous = !data.anonymous;
     await askText(ctx, await getCustomerOrder(ctx.user._id, data.orderId), data.anonymous);
   });
@@ -58,10 +59,10 @@ export function registerReviewHandlers(bot, { flows, notifier }) {
   flows.set(FLOW, {
     async handle(ctx, text) {
       const { orderId, anonymous } = getConversation(ctx, FLOW);
-      const order = await addReviewText(ctx.user._id, orderId, { text: parseText(text, { label: 'Fikr', min: 3, max: 500 }), anonymous });
+      const order = await addReviewText(ctx.user._id, orderId, { text: parseText(text, { label: t`Fikr`, min: 3, max: 500 }), anonymous });
       endConversation(ctx);
       await notifier.reviewReceived(await getOrder(order.id));
-      await render(ctx, `✅ <b>Fikringiz uchun rahmat!</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
+      await render(ctx, t`✅ <b>Fikringiz uchun rahmat!</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
     },
   });
 }

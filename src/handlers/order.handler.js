@@ -24,6 +24,7 @@ import { customerOrderText, itemsSummary, orderSummary } from '../utils/views.js
 import { showPayment } from './payment.handler.js';
 import { askSecret } from './secret.handler.js';
 import { showMainMenu } from './start.handler.js';
+import { t } from '../utils/i18n.js';
 
 const FLOW = 'checkout';
 
@@ -40,11 +41,11 @@ export function registerOrderHandlers(bot, { flows, notifier }) {
       Object.assign(draft, { step: 'input', field: missing });
       await render(
         ctx,
-        `🛒 <b>Buyurtma</b>
+        t`🛒 <b>Buyurtma</b>
 
 ${itemsSummary(items, total)}
 
-${field.prompt}
+${t(field.prompt)}
 Namuna: <code>${escapeHTML(field.example)}</code>
 
 🔒 Bu yerga parol yoki kod yozmang, faqat so‘ralgan ma’lumotni yuboring.`,
@@ -57,7 +58,7 @@ Namuna: <code>${escapeHTML(field.example)}</code>
     const { customerNotice } = await getPaymentProvider();
     await render(
       ctx,
-      `${notice}📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${customerNotice}\n\nMa’lumotlar to‘g‘riligini tekshiring. Tasdiqlash orqali 📜 <b>Qoidalar</b>ga rozilik bildirasiz.`,
+      notice + t`📝 <b>Buyurtmani tasdiqlang</b>\n\n${summary}\n\n${t(customerNotice)}\n\nMa’lumotlar to‘g‘riligini tekshiring. Tasdiqlash orqali 📜 <b>Qoidalar</b>ga rozilik bildirasiz.`,
       orderConfirmRows(draft.token),
     );
   }
@@ -71,7 +72,7 @@ Namuna: <code>${escapeHTML(field.example)}</code>
 
   bot.action('k:go', async (ctx) => {
     const { lines } = await getCart(ctx.from.id);
-    if (lines.length === 0) throw new AppError('Savat bo‘sh. Avval mahsulot tanlang.');
+    if (lines.length === 0) throw new AppError(t`Savat bo‘sh. Avval mahsulot tanlang.`);
     const draft = {
       token: randomBytes(8).toString('hex'),
       items: lines.map(({ product, quantity }) => ({ productId: product.id, quantity })),
@@ -84,7 +85,7 @@ Namuna: <code>${escapeHTML(field.example)}</code>
   flows.set(FLOW, {
     async handle(ctx, text) {
       const draft = getConversation(ctx, FLOW);
-      if (draft.step !== 'input') throw new AppError('Yuqoridagi tugmalar orqali buyurtmani tasdiqlang yoki bekor qiling.');
+      if (draft.step !== 'input') throw new AppError(t`Yuqoridagi tugmalar orqali buyurtmani tasdiqlang yoki bekor qiling.`);
       await saveAnswer(ctx, draft, text);
     },
   });
@@ -92,15 +93,15 @@ Namuna: <code>${escapeHTML(field.example)}</code>
   bot.action('f:me', async (ctx) => {
     const draft = getConversation(ctx, FLOW);
     if (draft?.step !== 'input' || !CUSTOMER_FIELDS[draft.field]?.offerOwnUsername) {
-      throw new AppError('Bu tugma eskirgan. Buyurtmani qaytadan boshlang.');
+      throw new AppError(t`Bu tugma eskirgan. Buyurtmani qaytadan boshlang.`);
     }
-    if (!ctx.from.username) throw new AppError('Profilingizda username yo‘q. Username’ni qo‘lda yozing.');
+    if (!ctx.from.username) throw new AppError(t`Profilingizda username yo‘q. Username’ni qo‘lda yozing.`);
     await saveAnswer(ctx, draft, ctx.from.username);
   });
 
   bot.action(/^f:edit:([a-f\d]{16})$/, async (ctx) => {
     const draft = getConversation(ctx, FLOW);
-    if (draft?.token !== ctx.match[1]) throw new AppError('Bu buyurtma muddati tugagan. Qaytadan boshlang.');
+    if (draft?.token !== ctx.match[1]) throw new AppError(t`Bu buyurtma muddati tugagan. Qaytadan boshlang.`);
     draft.answers = {};
     await showNextStep(ctx, draft);
   });
@@ -111,10 +112,10 @@ Namuna: <code>${escapeHTML(field.example)}</code>
     if (draft?.token !== token || draft.step !== 'confirm') {
       // A second tap on a confirmation that already went through simply shows the order again.
       const existing = await findByIdempotencyKey(ctx.user._id, token);
-      if (!existing) throw new AppError('Bu buyurtma muddati tugagan. Qaytadan boshlang.');
+      if (!existing) throw new AppError(t`Bu buyurtma muddati tugagan. Qaytadan boshlang.`);
       if (existing.paymentStatus === PAYMENT_STATUS.AWAITING && getConversation(ctx, 'payment')) return;
       if (getConversation(ctx, 'secret')) return;
-      await showOrder(ctx, existing, 'ℹ️ Bu buyurtma avval qabul qilingan.');
+      await showOrder(ctx, existing, t`ℹ️ Bu buyurtma avval qabul qilingan.`);
       return;
     }
 
@@ -127,28 +128,28 @@ Namuna: <code>${escapeHTML(field.example)}</code>
       paymentProvider: await getPaymentProvider(),
     });
     if (changed) {
-      await showNextStep(ctx, draft, '⚠️ <b>Narx o‘zgardi!</b> Yangi narxni tekshiring.\n\n');
+      await showNextStep(ctx, draft, t`⚠️ <b>Narx o‘zgardi!</b> Yangi narxni tekshiring.\n\n`);
       return;
     }
     endConversation(ctx);
     await clearCart(ctx.from.id);
     if (order.paymentStatus === PAYMENT_STATUS.AWAITING) {
-      await showPayment(ctx, order, '✅ <b>Buyurtma yaratildi.</b>\n\n');
+      await showPayment(ctx, order, t`✅ <b>Buyurtma yaratildi.</b>\n\n`);
       return;
     }
     if (created) await notifier.newOrder(order, ctx.user);
     const key = missingSecret(order);
     if (key) {
-      await askSecret(ctx, order, key, '✅ <b>Buyurtmangiz qabul qilindi!</b> Oxirgi qadam:\n\n');
+      await askSecret(ctx, order, key, t`✅ <b>Buyurtmangiz qabul qilindi!</b> Oxirgi qadam:\n\n`);
       return;
     }
-    await showOrder(ctx, order, '✅ <b>Buyurtmangiz qabul qilindi!</b>\nHolat o‘zgarganda xabar beramiz.');
+    await showOrder(ctx, order, t`✅ <b>Buyurtmangiz qabul qilindi!</b>\nHolat o‘zgarganda xabar beramiz.`);
   });
 
   bot.action('f:x', async (ctx) => {
     if (getConversation(ctx, FLOW)) {
       endConversation(ctx);
-      await ctx.answerCbQuery('❌ Bekor qilindi. Mahsulotlar savatda qoldi.');
+      await ctx.answerCbQuery(t`❌ Bekor qilindi. Mahsulotlar savatda qoldi.`);
     }
     await showMainMenu(ctx);
   });

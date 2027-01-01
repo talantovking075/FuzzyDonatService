@@ -177,6 +177,15 @@ How it is built:
   "which experiences" screen are encrypted and short-lived; the Mini App only shows that such a step is pending
   and offers a button to continue in the chat.
 
+## Languages
+
+Customers use the bot and the Mini App in Uzbek or Russian. Until they choose (the last button of the main menu, or
+UZ/RU at the top of the Mini App), the language of their Telegram decides. The admin panel is always Uzbek.
+
+The texts in the code are Uzbek and marked with `t`; the Russian ones are in `src/locales/ru.js` (bot, server) and
+`public/ru.js` (Mini App). `tests/i18n.test.js` fails if one is missing. Texts the admin writes (category descriptions,
+rules, broadcasts) are shown as written.
+
 ## How it works
 
 ```

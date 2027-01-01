@@ -1,18 +1,19 @@
 import { PRODUCT_TYPE_LABEL } from '../config/constants.js';
 import { formatPrice } from '../utils/formatPrice.js';
 import { btn, mainMenuButton, pagerRow } from './common.keyboard.js';
+import { t } from '../utils/i18n.js';
 
 export const productListRows = (gameId, result) => [
   ...result.items.map((product) => [btn(`${product.name} — ${formatPrice(product.price)}`, `p:${product.id}`)]),
   ...pagerRow(`g:${gameId}`, result),
-  [btn('🧺 Savat', 'k')],
-  [btn('🔙 Kategoriyalar', 'c'), mainMenuButton()],
+  [btn(t`🧺 Savat`, 'k')],
+  [btn(t`🔙 Kategoriyalar`, 'c'), mainMenuButton()],
 ];
 
 export const productRows = (product, cartSize) => [
-  [btn('➕ Savatga qo‘shish', `k:a:${product.id}`)],
-  ...(cartSize > 0 ? [[btn('🧺 Savatga o‘tish', 'k')]] : []),
-  [btn('🔙 Yana tanlash', `g:${product.gameId}:0`), mainMenuButton()],
+  [btn(t`➕ Savatga qo‘shish`, `k:a:${product.id}`)],
+  ...(cartSize > 0 ? [[btn(t`🧺 Savatga o‘tish`, 'k')]] : []),
+  [btn(t`🔙 Yana tanlash`, `g:${product.gameId}:0`), mainMenuButton()],
 ];
 
 export const cartRows = (lines) => [
@@ -21,22 +22,22 @@ export const cartRows = (lines) => [
     btn(`${product.name} × ${quantity}`, `p:${product.id}`),
     btn('➕', `k:p:${product.id}`),
   ]),
-  [btn('✅ Buyurtma berish', 'k:go')],
-  [btn('🎮 Yana tanlash', 'c'), btn('🗑 Tozalash', 'k:x')],
+  [btn(t`✅ Buyurtma berish`, 'k:go')],
+  [btn(t`🎮 Yana tanlash`, 'c'), btn(t`🗑 Tozalash`, 'k:x')],
   [mainMenuButton()],
 ];
 
-export const emptyCartRows = () => [[btn('🎮 Donat xizmatlari', 'c')], [mainMenuButton()]];
+export const emptyCartRows = () => [[btn(t`🎮 Donat xizmatlari`, 'c')], [mainMenuButton()]];
 
 export const orderInputRows = (ownUsername) => [
-  ...(ownUsername ? [[btn(`👤 O‘zimga: @${ownUsername}`, 'f:me')]] : []),
-  [btn('❌ Bekor qilish', 'f:x')],
+  ...(ownUsername ? [[btn(t`👤 O‘zimga: @${ownUsername}`, 'f:me')]] : []),
+  [btn(t`❌ Bekor qilish`, 'f:x')],
 ];
 
 export const orderConfirmRows = (token) => [
-  [btn('✅ Tasdiqlash', `f:ok:${token}`)],
-  [btn('📜 Qoidalar', 'f:r'), btn('✏️ Ma’lumotni o‘zgartirish', `f:edit:${token}`)],
-  [btn('❌ Bekor qilish', 'f:x')],
+  [btn(t`✅ Tasdiqlash`, `f:ok:${token}`)],
+  [btn(t`📜 Qoidalar`, 'f:r'), btn(t`✏️ Ma’lumotni o‘zgartirish`, `f:edit:${token}`)],
+  [btn(t`❌ Bekor qilish`, 'f:x')],
 ];
 
 export const adminProductGamesRows = (games) => [

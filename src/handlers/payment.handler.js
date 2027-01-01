@@ -9,6 +9,7 @@ import { formatPrice } from '../utils/formatPrice.js';
 import { render } from '../utils/telegram.js';
 import { customerOrderText } from '../utils/views.js';
 import { askSecret } from './secret.handler.js';
+import { t } from '../utils/i18n.js';
 
 const FLOW = 'payment';
 
@@ -20,11 +21,11 @@ export async function showPayment(ctx, order, title = '') {
     return;
   }
   const details = await getPaymentDetails();
-  if (!details) throw new AppError('To‘lov ma’lumotlari hozircha yo‘q. Adminga yozing.');
+  if (!details) throw new AppError(t`To‘lov ma’lumotlari hozircha yo‘q. Adminga yozing.`);
   const lines = details.split('\n').map((line) => `<code>${escapeHTML(line)}</code>`);
   await render(
     ctx,
-    `${title}💳 <b>Buyurtma ${order.orderNumber}: to‘lov</b>
+    title + t`💳 <b>Buyurtma ${order.orderNumber}: to‘lov</b>
 
 Summa: <b>${formatPrice(order.priceSnapshot)}</b>
 
@@ -58,15 +59,15 @@ export function registerPaymentHandlers(bot, { flows, notifier }) {
     // Only if the receipt arrived without the conversation, or the login data expired in the meantime.
     const key = missingSecret(order);
     if (key) {
-      await askSecret(ctx, order, key, '✅ <b>Chek qabul qilindi!</b> Oxirgi qadam:\n\n');
+      await askSecret(ctx, order, key, t`✅ <b>Chek qabul qilindi!</b> Oxirgi qadam:\n\n`);
       return;
     }
-    await render(ctx, `✅ <b>Chek qabul qilindi!</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
+    await render(ctx, t`✅ <b>Chek qabul qilindi!</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
   }
 
   bot.action(/^y:([a-f\d]{24})$/, async (ctx) => {
     const order = await getCustomerOrder(ctx.user._id, ctx.match[1]);
-    if (!isUnpaid(order)) throw new AppError('Bu buyurtma uchun to‘lov kutilmayapti.');
+    if (!isUnpaid(order)) throw new AppError(t`Bu buyurtma uchun to‘lov kutilmayapti.`);
     await showPayment(ctx, order);
   });
 
@@ -74,7 +75,7 @@ export function registerPaymentHandlers(bot, { flows, notifier }) {
     anyMessage: true,
     async handle(ctx) {
       const proof = readProof(ctx.message);
-      if (!proof) throw new AppError('To‘lov chekining rasmini yuboring (skrinshot yoki PDF).');
+      if (!proof) throw new AppError(t`To‘lov chekining rasmini yuboring (skrinshot yoki PDF).`);
       await acceptProof(ctx, getConversation(ctx, FLOW).orderId, proof);
     },
   });
@@ -94,15 +95,15 @@ export function registerPaymentHandlers(bot, { flows, notifier }) {
     const orders = proof ? await listUnpaidOrders(ctx.user._id) : [];
     if (orders.length === 0) return next();
     if (orders.length === 1) return acceptProof(ctx, orders[0].id, proof);
-    return render(ctx, '🧾 Bu chek qaysi buyurtma uchun? Buyurtmani tanlang va chekni qayta yuboring.', unpaidOrderRows(orders));
+    return render(ctx, t`🧾 Bu chek qaysi buyurtma uchun? Buyurtmani tanlang va chekni qayta yuboring.`, unpaidOrderRows(orders));
   });
 
   bot.action(/^x:([a-f\d]{24})$/, async (ctx) => {
     const order = await getCustomerOrder(ctx.user._id, ctx.match[1]);
-    if (!isUnpaid(order)) throw new AppError('Bu buyurtmani endi bekor qilib bo‘lmaydi. Adminga yozing.');
+    if (!isUnpaid(order)) throw new AppError(t`Bu buyurtmani endi bekor qilib bo‘lmaydi. Adminga yozing.`);
     await render(
       ctx,
-      `❓ <b>${order.orderNumber}</b> bekor qilinsinmi?\n\n⚠️ Pul o‘tkazgan bo‘lsangiz, bekor qilmang, chekni yuboring.`,
+      t`❓ <b>${order.orderNumber}</b> bekor qilinsinmi?\n\n⚠️ Pul o‘tkazgan bo‘lsangiz, bekor qilmang, chekni yuboring.`,
       cancelOrderRows(order),
     );
   });

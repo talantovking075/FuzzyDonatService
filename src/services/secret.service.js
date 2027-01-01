@@ -18,6 +18,7 @@ import { logger } from '../utils/logger.js';
 import { createSecretBox } from '../utils/secretBox.js';
 import { logAdminAction } from './admin-log.service.js';
 import { getCustomerOrder, getOrder } from './order.service.js';
+import { t } from '../utils/i18n.js';
 
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BANNED = 'Mijoz bloklangan, u javob bera olmaydi. Avval blokdan chiqaring.';
@@ -60,9 +61,9 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
     async save(userId, orderId, key, raw) {
       const field = SECRET_FIELDS[key];
       const value = field.parse(raw);
-      if (!value) throw new AppError(field.error);
+      if (!value) throw new AppError(t(field.error));
       const order = await Order.findOne({ _id: orderId, userId, ...SECRETS_ACCEPTED });
-      if (!order || !secretKeysOf(order).includes(key)) throw new AppError('Bu buyurtma uchun ma’lumot endi kerak emas.');
+      if (!order || !secretKeysOf(order).includes(key)) throw new AppError(t`Bu buyurtma uchun ma’lumot endi kerak emas.`);
       const entry = { key, data: box.seal(value, contextOf(orderId, key)), expiresAt: new Date(Date.now() + field.ttlMs) };
       const updated = await Order.findOneAndUpdate(
         // The status is checked again: a finished order must never get login data back.
@@ -73,7 +74,7 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
         },
         { returnDocument: 'after' },
       );
-      if (!updated) throw new AppError('Bu buyurtma uchun ma’lumot endi kerak emas.');
+      if (!updated) throw new AppError(t`Bu buyurtma uchun ma’lumot endi kerak emas.`);
       return updated;
     },
 
@@ -166,7 +167,7 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
     /** The customer has no such code. The admin is told once per request. */
     async reportMissing(userId, orderId, key) {
       const order = await getCustomerOrder(userId, orderId);
-      if (!requestedSecrets(order).includes(key)) throw new AppError('Bu so‘rov eskirgan.');
+      if (!requestedSecrets(order).includes(key)) throw new AppError(t`Bu so‘rov eskirgan.`);
       const { modifiedCount } = await Order.updateOne(
         { _id: orderId, secretRequests: { $elemMatch: { key, missing: { $ne: true } } } },
         { $set: { 'secretRequests.$.missing': true } },
@@ -190,28 +191,28 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
 
     async toggleExperience(userId, orderId, n) {
       const order = await getCustomerOrder(userId, orderId);
-      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError('Bu so‘rov eskirgan.');
+      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError(t`Bu so‘rov eskirgan.`);
       const selected = order.experienceCheck.selected ?? [];
-      if (!selected.includes(n) && selected.length >= 3) throw new AppError('Faqat 3 ta tanlang. Avval bittasini olib tashlang.');
+      if (!selected.includes(n) && selected.length >= 3) throw new AppError(t`Faqat 3 ta tanlang. Avval bittasini olib tashlang.`);
       const next = selected.includes(n) ? selected.filter((x) => x !== n) : [...selected, n];
       const updated = await Order.findOneAndUpdate(
         { _id: orderId, userId, 'experienceCheck.answeredAt': { $exists: false } },
         { $set: { 'experienceCheck.selected': next } },
         { returnDocument: 'after' },
       );
-      if (!updated) throw new AppError('Bu so‘rov eskirgan.');
+      if (!updated) throw new AppError(t`Bu so‘rov eskirgan.`);
       return updated;
     },
 
     async confirmExperience(userId, orderId) {
       const order = await getCustomerOrder(userId, orderId);
-      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError('Bu so‘rov eskirgan.');
+      if (!order.experienceCheck || order.experienceCheck.answeredAt) throw new AppError(t`Bu so‘rov eskirgan.`);
       const updated = await Order.findOneAndUpdate(
         { _id: orderId, userId, 'experienceCheck.answeredAt': { $exists: false }, 'experienceCheck.selected': { $size: 3 } },
         { $set: { 'experienceCheck.answeredAt': new Date() } },
         { returnDocument: 'after' },
       );
-      if (!updated) throw new AppError('Avval aynan 3 ta o‘yinni tanlang.');
+      if (!updated) throw new AppError(t`Avval aynan 3 ta o‘yinni tanlang.`);
       await notifier.experienceAnswered(updated);
       return updated;
     },
@@ -233,13 +234,13 @@ export function createSecretService({ telegram, adminId, botToken, notifier }) {
     async answerApproval(userId, orderId, answer) {
       const order = await getCustomerOrder(userId, orderId);
       if (order.loginApproval?.answer === answer) return order;
-      if (!isApprovalOpen(order)) throw new AppError('Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.');
+      if (!isApprovalOpen(order)) throw new AppError(t`Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.`);
       const updated = await Order.findOneAndUpdate(
         { _id: orderId, userId, 'loginApproval.requestedAt': order.loginApproval.requestedAt, ...SECRETS_ACCEPTED },
         { $set: { 'loginApproval.answer': answer } },
         { returnDocument: 'after' },
       );
-      if (!updated) throw new AppError('Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.');
+      if (!updated) throw new AppError(t`Bu so‘rov eskirgan. Kerak bo‘lsa, admin qayta so‘raydi.`);
       await notifier.approvalAnswered(updated);
       return updated;
     },

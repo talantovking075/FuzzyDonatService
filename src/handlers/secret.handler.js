@@ -6,6 +6,7 @@ import { endConversation, getConversation, setConversation } from '../utils/conv
 import { render } from '../utils/telegram.js';
 import { customerOrderText } from '../utils/views.js';
 import { showPayment } from './payment.handler.js';
+import { t } from '../utils/i18n.js';
 
 const FLOW = 'secret';
 /** While these conversations wait for something else, a requested code is still recognized. */
@@ -15,9 +16,9 @@ const SIDE_FLOWS = ['payment', 'review'];
 export async function askSecret(ctx, order, key, title = '') {
   await render(
     ctx,
-    `${title}🔑 <b>Buyurtma ${order.orderNumber}</b>
+    title + t`🔑 <b>Buyurtma ${order.orderNumber}</b>
 
-${SECRET_FIELDS[key].prompt}
+${t(SECRET_FIELDS[key].prompt)}
 
 🔐 Ma’lumot shifrlab saqlanadi, uni faqat admin ko‘radi. Buyurtma tugashi bilan o‘chiriladi, yuborgan xabaringiz ham chatdan o‘chadi.
 ⚠️ Buyurtma bajarilgach, parolingizni almashtirib qo‘ying.`,
@@ -30,7 +31,7 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
   /** Stores the value and shows the customer what comes next. */
   async function accept(ctx, orderId, key, text) {
     const order = await secrets.save(ctx.user._id, orderId, key, text);
-    const title = '✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n';
+    const title = t`✅ <b>Qabul qilindi va shifrlandi.</b> Xabaringiz chatdan o‘chirildi.\n\n`;
     // A code sent while something else is awaited must not end that conversation.
     if (!SIDE_FLOWS.includes(ctx.session?.flow)) endConversation(ctx);
     if (isUnpaid(order)) {
@@ -45,7 +46,7 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
   bot.action(/^z:([a-f\d]{24}):(\w+)$/, async (ctx) => {
     const [, id, key] = ctx.match;
     const order = await getCustomerOrder(ctx.user._id, id);
-    if (!acceptsSecrets(order) || !secretKeysOf(order).includes(key)) throw new AppError('Bu buyurtma uchun ma’lumot endi kerak emas.');
+    if (!acceptsSecrets(order) || !secretKeysOf(order).includes(key)) throw new AppError(t`Bu buyurtma uchun ma’lumot endi kerak emas.`);
     await askSecret(ctx, order, key);
   });
 
@@ -73,7 +74,7 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
     const [{ order, key }] = candidates;
     if (candidates.length > 1) {
       const rows = candidates.flatMap((item) => secretRequestRows(item.order, item.key, item.order.orderNumber));
-      return render(ctx, '🔑 Bu qaysi buyurtma uchun? Tanlang va qayta yuboring. Xabaringiz chatdan o‘chirildi.', rows);
+      return render(ctx, t`🔑 Bu qaysi buyurtma uchun? Tanlang va qayta yuboring. Xabaringiz chatdan o‘chirildi.`, rows);
     }
     // Any text could be a password, so the customer is asked to send it once more on purpose.
     if (!SECRET_FIELDS[key].recognizable) return askSecret(ctx, order, key);
@@ -85,7 +86,7 @@ export function registerSecretHandlers(bot, { flows, notifier, secrets }) {
     const order = await secrets.reportMissing(ctx.user._id, id, key);
     await render(
       ctx,
-      `📨 <b>Adminga xabar berdik.</b>
+      t`📨 <b>Adminga xabar berdik.</b>
 
 U boshqa usulni tanlaydi yoki qayta so‘raydi. Shu orada kodni topsangiz, shu yerga yozing.`,
       orderStatusRows(order),
@@ -95,14 +96,14 @@ U boshqa usulni tanlaydi yoki qayta so‘raydi. Shu orada kodni topsangiz, shu y
   // --- Roblox "Which experiences have you joined?": pick 3 of 6
   bot.action(/^w:([a-f\d]{24}):xp:([1-6])$/, async (ctx) => {
     const order = await secrets.toggleExperience(ctx.user._id, ctx.match[1], Number(ctx.match[2]));
-    await render(ctx, experiencePrompt, experienceRows(order));
+    await render(ctx, experiencePrompt(), experienceRows(order));
   });
 
   bot.action(/^w:([a-f\d]{24}):xpok$/, async (ctx) => {
     const order = await secrets.confirmExperience(ctx.user._id, ctx.match[1]);
     await render(
       ctx,
-      `✅ <b>Rahmat!</b> Tanlovingiz (${order.experienceCheck.selected.join(', ')}) adminga yuborildi.\n\n${customerOrderText(order)}`,
+      t`✅ <b>Rahmat!</b> Tanlovingiz (${order.experienceCheck.selected.join(', ')}) adminga yuborildi.\n\n${customerOrderText(order)}`,
       orderStatusRows(order),
     );
   });
@@ -112,12 +113,12 @@ U boshqa usulni tanlaydi yoki qayta so‘raydi. Shu orada kodni topsangiz, shu y
     const [, id, answer] = ctx.match;
     const order = await secrets.answerApproval(ctx.user._id, id, answer);
     if (answer === LOGIN_APPROVAL.APPROVED) {
-      await render(ctx, `✅ <b>Rahmat! Adminga xabar berdik.</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
+      await render(ctx, t`✅ <b>Rahmat! Adminga xabar berdik.</b>\n\n${customerOrderText(order)}`, orderStatusRows(order));
       return;
     }
     await render(
       ctx,
-      `❓ <b>Oyna chiqmadimi?</b>
+      t`❓ <b>Oyna chiqmadimi?</b>
 
 1. Roblox ilovasini to‘liq yopib, qayta oching.
 2. Unda <b>shu buyurtmadagi akkauntga</b> kirganingizni tekshiring.

@@ -1,11 +1,12 @@
 import { MAX_PRICE } from '../config/constants.js';
 import { AppError } from './AppError.js';
+import { t } from './i18n.js';
 
 /** One-line text between `min` and `max` characters. */
 export function parseText(raw, { label = 'Matn', min = 1, max = 64 } = {}) {
   const value = raw.normalize('NFC').replace(/[\p{Cc}\s]+/gu, ' ').trim();
   if (value.length < min || value.length > max) {
-    throw new AppError(`${label} ${min}–${max} ta belgidan iborat bo‘lishi kerak.`);
+    throw new AppError(t`${label} ${min}–${max} ta belgidan iborat bo‘lishi kerak.`);
   }
   return value;
 }

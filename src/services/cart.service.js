@@ -2,6 +2,7 @@ import { CART_LIMITS } from '../config/constants.js';
 import { Cart } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { getPurchasable, resolveLines } from './product.service.js';
+import { t } from '../utils/i18n.js';
 
 // Updates of one user are handled one after another (see oneAtATime), so read-then-write is safe here.
 const load = async (telegramId) =>
@@ -28,11 +29,11 @@ export async function changeQuantity(telegramId, productId, change) {
   if (change > 0) {
     await getPurchasable(productId);
     if (!item) {
-      if (items.length >= CART_LIMITS.products) throw new AppError(`Savatga ko‘pi bilan ${CART_LIMITS.products} xil mahsulot sig‘adi.`);
+      if (items.length >= CART_LIMITS.products) throw new AppError(t`Savatga ko‘pi bilan ${CART_LIMITS.products} xil mahsulot sig‘adi.`);
       item = { productId, quantity: 0 };
       items.push(item);
     }
-    if (item.quantity + change > CART_LIMITS.quantity) throw new AppError(`Bitta mahsulotdan ko‘pi bilan ${CART_LIMITS.quantity} ta olish mumkin.`);
+    if (item.quantity + change > CART_LIMITS.quantity) throw new AppError(t`Bitta mahsulotdan ko‘pi bilan ${CART_LIMITS.quantity} ta olish mumkin.`);
   }
   if (!item) return 0;
   item.quantity += change;

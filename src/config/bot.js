@@ -1,6 +1,7 @@
 import https from 'node:https';
 import { Telegraf } from 'telegraf';
 import { logger } from '../utils/logger.js';
+import { inLanguage, t } from '../utils/i18n.js';
 
 export const ALLOWED_UPDATES = ['message', 'callback_query', 'my_chat_member'];
 
@@ -37,11 +38,13 @@ export async function publishCommands(telegram, adminId) {
     { command: 'cancel', description: 'Joriy amalni bekor qilish' },
   ];
   await telegram.setMyCommands(commands);
+  const russian = inLanguage('ru', () => commands.map(({ command, description }) => ({ command, description: t(description) })));
+  await telegram.setMyCommands(russian, { language_code: 'ru' });
   await telegram.setMyCommands([...commands, { command: 'admin', description: 'Admin panel' }], {
     scope: { type: 'chat', chat_id: adminId },
   });
 }
 
-/** Points the chat menu button at the Mini App, so every user has a one-tap entry to the shop. */
-export const setMenuButton = (telegram, url) =>
-  telegram.setChatMenuButton({ menuButton: { type: 'web_app', text: '🛍 Do‘kon', web_app: { url } } });
+/** Points the chat menu button at the Mini App, so every user has a one-tap entry to the shop. With `chatId` only for that customer. */
+export const setMenuButton = (telegram, url, chatId) =>
+  telegram.setChatMenuButton({ ...(chatId && { chatId }), menuButton: { type: 'web_app', text: t`🛍 Do‘kon`, web_app: { url } } });

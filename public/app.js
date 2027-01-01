@@ -14,7 +14,60 @@ const state = {
 /* ---------- helpers ---------- */
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => `${Number(n).toLocaleString('ru-RU')} so‘m`;
+/* ---------- language ---------- */
+
+// The texts are Uzbek; ru.js holds the Russian ones. Until the server tells the customer's choice, the last one
+// used on this device counts, then the language of Telegram. The admin panel is always Uzbek.
+let language = savedLanguage() ?? (/^ru\b/i.test(tg?.initDataUnsafe?.user?.language_code ?? '') ? 'ru' : 'uz');
+
+function savedLanguage() {
+  try {
+    return localStorage.getItem('fuzzy_language');
+  } catch {
+    return null;
+  }
+}
+
+/** Translates an Uzbek text: a template tagged with t, or t(label). Without a translation it stays Uzbek. */
+function t(source, ...values) {
+  const text = Array.isArray(source) ? source.reduce((all, part, index) => `${all}{${index - 1}}${part}`) : source;
+  return ((language === 'ru' && window.RU?.get(text)) || text).replace(/\{(\d)\}/g, (match, index) => String(values[index] ?? match));
+}
+
+/** Uses the language for everything outside the views: header, tab bar, <html lang>. */
+function useLanguage(next) {
+  language = next;
+  try {
+    localStorage.setItem('fuzzy_language', next);
+  } catch {
+    /* storage may be unavailable in the webview */
+  }
+  document.documentElement.lang = next;
+  document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = t(el.dataset.t)));
+  document.querySelectorAll('[data-lang]').forEach((el) => {
+    el.classList.toggle('on', el.dataset.lang === next);
+    el.setAttribute('aria-pressed', String(el.dataset.lang === next));
+  });
+}
+
+/** The customer picks a language. The server remembers it, so the bot writes to them in the same one. */
+async function chooseLanguage(next) {
+  if (next === language || !state.config) return;
+  const before = language;
+  useLanguage(next); // at once, the screen follows when the translated data is here
+  screen.classList.add('busy');
+  try {
+    await api('/language', { method: 'POST', json: { language: next } });
+    answers.clear(); // these hold labels in the other language
+    await bootstrapCatalog();
+  } catch (error) {
+    useLanguage(before);
+    fail(error.message);
+  }
+  render();
+}
+
+const money = (n) => `${Number(n).toLocaleString('ru-RU')} ${t`so‘m`}`;
 
 // Inline SVG icons (Lucide-style, single stroke) so the UI reads as a product, not a chat full of emoji.
 const ICON_PATHS = {
@@ -126,7 +179,7 @@ async function api(path, { method = 'GET', json, raw, rawType } = {}) {
     /* non-JSON */
   }
   if (!res.ok) {
-    const error = new Error(data.error || 'Xatolik yuz berdi.');
+    const error = new Error(t(data.error || 'Xatolik yuz berdi.'));
     error.status = res.status;
     error.changed = data.changed;
     throw error;
@@ -137,12 +190,12 @@ async function api(path, { method = 'GET', json, raw, rawType } = {}) {
 // Fetches a binary response (the experience screenshot) with the signed header an <img> tag cannot send itself.
 async function apiBlob(path) {
   const res = await fetch(`/api${path}`, { headers: { 'X-Telegram-Init-Data': tg?.initData ?? '' } });
-  if (!res.ok) throw new Error('Rasmni yuklab bo‘lmadi.');
+  if (!res.ok) throw new Error(t`Rasmni yuklab bo‘lmadi.`);
   return res.blob();
 }
 
 // A game-styled loader: a glowing gamepad in a spinning fire-colored ring, with an equalizer and animated dots.
-function gameLoader(text = 'Yuklanmoqda') {
+function gameLoader(text = t`Yuklanmoqda`) {
   return `
     <div class="loader">
       <div class="loader-badge">
@@ -344,7 +397,7 @@ function applyOrder(viewName, data) {
 
 /** For the refresh buttons: says that it worked, since an unchanged screen does not move. */
 async function refreshView() {
-  if (await render()) toast('✅ Yangilandi');
+  if (await render()) toast(t`✅ Yangilandi`);
 }
 
 /* ---------- views ---------- */
@@ -353,7 +406,7 @@ function cartBar() {
   const count = cartCount();
   if (count === 0) return '';
   return `<div class="cartbar"><button class="btn gold cart-btn" id="goCart">
-      <span class="cart-l">${icon('cart')} Savat · ${count}</span>
+      <span class="cart-l">${icon('cart')} ${t`Savat · ${count}`}</span>
       <span class="cart-r">${money(cartTotal())} ${icon('arrow')}</span>
     </button></div>`;
 }
@@ -366,10 +419,10 @@ function bindCartBar() {
 function viewCatalog() {
   const games = state.catalog.games;
   if (games.length === 0) {
-    screen.innerHTML = `<div class="empty"><div class="big">${icon('bag', 'big-ic')}</div>Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.</div>`;
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('bag', 'big-ic')}</div>${t`Hozircha mahsulotlar yo‘q. Keyinroq urinib ko‘ring.`}</div>`;
     return;
   }
-  screen.innerHTML = `<div class="section-title">Kategoriyalar</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
+  screen.innerHTML = `<div class="section-title">${t`Kategoriyalar`}</div><div class="grid">${games.map(gameCard).join('')}</div>${cartBar()}`;
   screen.querySelectorAll('[data-game]').forEach((el) => el.addEventListener('click', () => go({ name: 'game', gameId: el.dataset.game })));
   bindCartBar();
 }
@@ -381,9 +434,9 @@ function gameCard(game) {
   return `
     <div class="gcard" data-game="${game.id}" data-emoji="${esc(game.emoji)}">
       <div class="gicon${logo ? ' has-logo' : ''}">${icon}</div>
-      <div><div class="gname">${esc(game.name)}</div><div class="gsub">${esc(game.description || 'To‘ldirish xizmati')}</div></div>
+      <div><div class="gname">${esc(game.name)}</div><div class="gsub">${esc(game.description || t`To‘ldirish xizmati`)}</div></div>
       <div class="gcard-foot">
-        <div class="gprice"><span class="from">dan</span>${money(min)}</div>
+        <div class="gprice">${t`<span class="from">dan</span>${money(min)}`}</div>
         <div class="garrow">→</div>
       </div>
     </div>`;
@@ -406,7 +459,7 @@ function sectionsOf(game) {
 function sectionLabel(type, products) {
   if (type === 'currency') {
     const unit = (products[0]?.name || '').replace(/^[\d.,/\s]+/, '').trim();
-    return unit || products[0]?.productTypeLabel || 'Paketlar';
+    return unit || products[0]?.productTypeLabel || t`Paketlar`;
   }
   return (products[0]?.productTypeLabel || type).replace(/^[^\p{L}\d]+/u, '').trim() || products[0]?.productTypeLabel;
 }
@@ -436,11 +489,11 @@ function viewGame(view) {
   bindCartBar();
 }
 
-const viewProfile = (view, once) => showData({ view, once, path: '/profile', paint: paintProfile, failText: 'Profilni yuklab bo‘lmadi.' });
+const viewProfile = (view, once) => showData({ view, once, path: '/profile', paint: paintProfile, failText: t`Profilni yuklab bo‘lmadi.` });
 
 function paintProfile(data) {
   const u = data.user;
-  const name = esc(u.firstName || 'Mijoz');
+  const name = esc(u.firstName || t`Mijoz`);
   const initial = esc((u.firstName || 'F').trim().charAt(0).toUpperCase());
   screen.innerHTML = `
     <div class="profile-head">
@@ -448,13 +501,13 @@ function paintProfile(data) {
       <div><div class="profile-name">${name}</div><div class="profile-id">${u.username ? '@' + esc(u.username) + ' · ' : ''}ID ${esc(u.telegramId)}</div></div>
     </div>
     <div class="stats">
-      <div class="stat"><div class="n">${data.summary.total}</div><div class="l">Jami</div></div>
-      <div class="stat"><div class="n">${data.summary.open}</div><div class="l">Jarayonda</div></div>
-      <div class="stat"><div class="n">${data.summary.completed}</div><div class="l">Bajarilgan</div></div>
+      <div class="stat"><div class="n">${data.summary.total}</div><div class="l">${t`Jami`}</div></div>
+      <div class="stat"><div class="n">${data.summary.open}</div><div class="l">${t`Jarayonda`}</div></div>
+      <div class="stat"><div class="n">${data.summary.completed}</div><div class="l">${t`Bajarilgan`}</div></div>
     </div>
-    <button class="btn secondary" id="toOrders">${icon('box')} Buyurtmalarim</button>
-    <button class="btn secondary" id="toShop">${icon('bag')} Xaridni boshlash</button>
-    <div class="notice info" style="margin-top:14px">${icon('lock')} Parol va kodlarni faqat bot ichida, so‘ralgan paytda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, bermang.</div>`;
+    <button class="btn secondary" id="toOrders">${icon('box')} ${t`Buyurtmalarim`}</button>
+    <button class="btn secondary" id="toShop">${icon('bag')} ${t`Xaridni boshlash`}</button>
+    <div class="notice info" style="margin-top:14px">${icon('lock')} ${t`Parol va kodlarni faqat bot ichida, so‘ralgan paytda kiriting. Chatda so‘ragan odamga, o‘zini admin desa ham, bermang.`}</div>`;
   document.getElementById('toOrders').addEventListener('click', () => root({ name: 'orders' }));
   document.getElementById('toShop').addEventListener('click', () => root({ name: 'catalog' }));
 }
@@ -492,7 +545,7 @@ function changeQty(productId, delta) {
 function viewCart() {
   const entries = [...state.cart.values()];
   if (entries.length === 0) {
-    screen.innerHTML = `<div class="empty"><div class="big">${icon('cart', 'big-ic')}</div>Savat bo‘sh.<br />Mahsulot tanlab, qaytib keling.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Katalogga o‘tish</button>`;
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('cart', 'big-ic')}</div>${t`Savat bo‘sh.<br />Mahsulot tanlab, qaytib keling.`}</div><button class="btn secondary" id="toCatalog">${icon('bag')} ${t`Katalogga o‘tish`}</button>`;
     document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
     return;
   }
@@ -512,7 +565,7 @@ function viewCart() {
           <div class="citem-line">${money(product.price)} × ${quantity} = <b>${money(product.price * quantity)}</b></div>
         </div>
         <div class="citem-side">
-          <button class="citem-del" data-del="${product.id}" title="O‘chirish">${icon('trash')}</button>
+          <button class="citem-del" data-del="${product.id}" title="${t`O‘chirish`}">${icon('trash')}</button>
           <div class="qty"><button data-sub="${product.id}">−</button><span class="qty-val">${quantity}</span><button class="add" data-add="${product.id}">+</button></div>
         </div>
       </div>`;
@@ -520,14 +573,14 @@ function viewCart() {
     )
     .join('');
   screen.innerHTML = `
-    <div class="page-title">${icon('cart')} Savat</div>
+    <div class="page-title">${icon('cart')} ${t`Savat`}</div>
     <div class="cart-list">${rows}</div>
     <div class="cart-summary">
-      <div class="cs-row"><span>Mahsulotlar</span><span>${cartCount()} ta</span></div>
-      <div class="cs-row cs-total"><span>Jami</span><span>${money(cartTotal())}</span></div>
+      <div class="cs-row"><span>${t`Mahsulotlar`}</span><span>${t`${cartCount()} ta`}</span></div>
+      <div class="cs-row cs-total"><span>${t`Jami`}</span><span>${money(cartTotal())}</span></div>
     </div>
-    <button class="btn gold" id="checkout">${icon('check')} Buyurtma berish · ${money(cartTotal())}</button>
-    <button class="btn ghost" id="addMore">${icon('plus')} Yana mahsulot qo‘shish</button>`;
+    <button class="btn gold" id="checkout">${icon('check')} ${t`Buyurtma berish`} · ${money(cartTotal())}</button>
+    <button class="btn ghost" id="addMore">${icon('plus')} ${t`Yana mahsulot qo‘shish`}</button>`;
   screen.querySelectorAll('[data-add]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.add, 1)));
   screen.querySelectorAll('[data-sub]').forEach((el) => el.addEventListener('click', () => changeQty(el.dataset.sub, -1)));
   screen.querySelectorAll('[data-del]').forEach((el) => el.addEventListener('click', () => { setQuantity(el.dataset.del, 0); render(); }));
@@ -550,7 +603,7 @@ function viewCheckout(view) {
       const meta = state.catalog.fields[key];
       if (!meta) return '';
       const value = esc(view.answers[key] ?? '');
-      const chip = meta.offerOwnUsername && username ? `<span class="chip" data-fill="${key}" data-value="@${esc(username)}">@${esc(username)} — o‘zim</span>` : '';
+      const chip = meta.offerOwnUsername && username ? `<span class="chip" data-fill="${key}" data-value="@${esc(username)}">${t`@${esc(username)} — o‘zim`}</span>` : '';
       return `
         <div class="field">
           <label>${esc(meta.label)}</label>
@@ -562,11 +615,11 @@ function viewCheckout(view) {
     .join('');
 
   screen.innerHTML = `
-    <div class="section-title">Ma’lumotlar</div>
-    <div class="notice info">${icon('lock')} Parol yoki maxfiy kodni bu yerga yozmang — ular kerak bo‘lsa bot ichida, shifrlangan holda so‘raladi.</div>
-    ${fields || '<div class="card">Qo‘shimcha ma’lumot talab qilinmaydi.</div>'}
-    <div class="card"><div class="total"><span class="k">To‘lanadi</span><span class="v">${money(cartTotal())}</span></div></div>
-    <button class="btn" id="place">${icon('cart')} Buyurtmani tasdiqlash</button>`;
+    <div class="section-title">${t`Ma’lumotlar`}</div>
+    <div class="notice info">${icon('lock')} ${t`Parol yoki maxfiy kodni bu yerga yozmang — ular kerak bo‘lsa bot ichida, shifrlangan holda so‘raladi.`}</div>
+    ${fields || `<div class="card">${t`Qo‘shimcha ma’lumot talab qilinmaydi.`}</div>`}
+    <div class="card"><div class="total"><span class="k">${t`To‘lanadi`}</span><span class="v">${money(cartTotal())}</span></div></div>
+    <button class="btn" id="place">${icon('cart')} ${t`Buyurtmani tasdiqlash`}</button>`;
 
   screen.querySelectorAll('input[data-key]').forEach((input) => input.addEventListener('input', () => (view.answers[input.dataset.key] = input.value)));
   screen.querySelectorAll('[data-fill]').forEach((chip) =>
@@ -581,7 +634,7 @@ function viewCheckout(view) {
 async function placeOrder(view) {
   const keys = requiredFieldKeys();
   for (const key of keys) {
-    if (!String(view.answers[key] ?? '').trim()) return fail(`«${state.catalog.fields[key]?.label ?? key}» to‘ldirilmagan.`);
+    if (!String(view.answers[key] ?? '').trim()) return fail(t`«${state.catalog.fields[key]?.label ?? key}» to‘ldirilmagan.`);
   }
   view.idempotencyKey = view.idempotencyKey ?? (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^a-f\d]/gi, '').slice(0, 32).padEnd(32, '0');
   const items = [...state.cart.values()].map(({ product, quantity }) => ({ productId: product.id, quantity, price: product.price }));
@@ -594,11 +647,11 @@ async function placeOrder(view) {
     // The order screen shows the next step itself: a login password, the payment, or the finished order.
     answers.set(`/orders/${data.order.id}`, { order: data.order, paymentDetails: data.paymentDetails });
     root({ name: 'order', orderId: data.order.id });
-    toast('✅ Buyurtma qabul qilindi!');
+    toast(t`✅ Buyurtma qabul qilindi!`);
   } catch (error) {
     if (btn) btn.disabled = false;
     if (error.changed) {
-      fail('Narx yoki mahsulot o‘zgardi. Katalog yangilanadi.');
+      fail(t`Narx yoki mahsulot o‘zgardi. Katalog yangilanadi.`);
       await bootstrapCatalog();
       root({ name: 'cart' });
       return;
@@ -610,23 +663,23 @@ async function placeOrder(view) {
 function paymentBlock(order, details) {
   return `
     <div class="card">
-      <div class="row"><span class="k">Buyurtma</span><span class="v">${esc(order.orderNumber)}</span></div>
-      <div class="total"><span class="k">To‘lov summasi</span><span class="v">${money(order.total)}</span></div>
+      <div class="row"><span class="k">${t`Buyurtma`}</span><span class="v">${esc(order.orderNumber)}</span></div>
+      <div class="total"><span class="k">${t`To‘lov summasi`}</span><span class="v">${money(order.total)}</span></div>
     </div>
-    <div class="section-title">To‘lov ma’lumotlari</div>
-    ${details ? `<div class="pay-details" id="payDetails">${esc(details)}</div><button class="btn ghost" id="copyDetails">${icon('copy')} Nusxa olish</button>` : '<div class="card">To‘lov ma’lumotlari hozircha yo‘q. Admin bilan bog‘laning.</div>'}
-    <div class="notice warn">1. Aynan <b>${money(order.total)}</b> o‘tkazing.<br />2. Chek rasmini (skrinshot) yoki PDF’ni pastdan yuklang.<br />${icon('lock')} Karta PIN, CVV yoki SMS-kodni hech kimga bermang.</div>
+    <div class="section-title">${t`To‘lov ma’lumotlari`}</div>
+    ${details ? `<div class="pay-details" id="payDetails">${esc(details)}</div><button class="btn ghost" id="copyDetails">${icon('copy')} ${t`Nusxa olish`}</button>` : `<div class="card">${t`To‘lov ma’lumotlari hozircha yo‘q. Admin bilan bog‘laning.`}</div>`}
+    <div class="notice warn">${t`1. Aynan <b>${money(order.total)}</b> o‘tkazing.<br />2. Chek rasmini (skrinshot) yoki PDF’ni pastdan yuklang.`}<br />${icon('lock')} ${t`Karta PIN, CVV yoki SMS-kodni hech kimga bermang.`}</div>
     <input type="file" id="receiptFile" class="file-input" accept="image/jpeg,image/png,image/webp,application/pdf" />
-    <button class="btn" id="uploadReceipt">${icon('upload')} To‘lov chekini yuklash</button>`;
+    <button class="btn" id="uploadReceipt">${icon('upload')} ${t`To‘lov chekini yuklash`}</button>`;
 }
 
 function viewPayment(view) {
   const order = view.order;
   screen.innerHTML = `
-    <div class="section-title">To‘lov</div>
-    <div class="notice info">${icon('check')} Buyurtma yaratildi. To‘lovni amalga oshirib, chekni yuklang.</div>
+    <div class="section-title">${t`To‘lov`}</div>
+    <div class="notice info">${icon('check')} ${t`Buyurtma yaratildi. To‘lovni amalga oshirib, chekni yuklang.`}</div>
     ${paymentBlock(order, view.paymentDetails)}
-    <button class="btn secondary" id="later">${icon('box')} Keyinroq — Buyurtmalarimga o‘tish</button>`;
+    <button class="btn secondary" id="later">${icon('box')} ${t`Keyinroq — Buyurtmalarimga o‘tish`}</button>`;
   wirePayment(view, order);
   document.getElementById('later').addEventListener('click', () => root({ name: 'orders' }));
 }
@@ -635,7 +688,7 @@ function wirePayment(view, order) {
   const copy = document.getElementById('copyDetails');
   if (copy) copy.addEventListener('click', () => {
     const text = document.getElementById('payDetails').textContent;
-    navigator.clipboard?.writeText(text).then(() => toast('📋 Nusxa olindi'), () => toast(text));
+    navigator.clipboard?.writeText(text).then(() => toast(t`📋 Nusxa olindi`), () => toast(text));
   });
   const file = document.getElementById('receiptFile');
   const upload = document.getElementById('uploadReceipt');
@@ -645,33 +698,33 @@ function wirePayment(view, order) {
 
 async function uploadReceipt(orderId, fileObj, btn) {
   if (!fileObj) return;
-  if (fileObj.size === 0 || fileObj.size > 10 * 1024 * 1024) return fail('Fayl hajmi 10 MB dan oshmasligi kerak.');
+  if (fileObj.size === 0 || fileObj.size > 10 * 1024 * 1024) return fail(t`Fayl hajmi 10 MB dan oshmasligi kerak.`);
   btn.disabled = true;
-  btn.innerHTML = `${icon('clock')} Yuklanmoqda...`;
+  btn.innerHTML = `${icon('clock')} ${t`Yuklanmoqda...`}`;
   try {
     const buffer = await fileObj.arrayBuffer();
     const type = /pdf$/i.test(fileObj.type) ? 'application/pdf' : fileObj.type || 'image/jpeg';
     const data = await api(`/orders/${orderId}/receipt`, { method: 'POST', raw: buffer, rawType: type });
     applyOrder('order', { order: data.order, paymentDetails: null });
     window.scrollTo(0, 0);
-    toast('✅ Chek qabul qilindi!');
+    toast(t`✅ Chek qabul qilindi!`);
   } catch (error) {
     fail(error.message);
     btn.disabled = false;
-    btn.innerHTML = `${icon('upload')} To‘lov chekini yuklash`;
+    btn.innerHTML = `${icon('upload')} ${t`To‘lov chekini yuklash`}`;
   }
 }
 
-const viewOrders = (view, once) => showData({ view, once, path: `/orders?page=${view.page || 1}`, paint: paintOrders, failText: 'Yuklab bo‘lmadi.' });
+const viewOrders = (view, once) => showData({ view, once, path: `/orders?page=${view.page || 1}`, paint: paintOrders, failText: t`Yuklab bo‘lmadi.` });
 
 function paintOrders({ orders, page, pages }) {
   if (orders.length === 0) {
-    screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>Hali buyurtmangiz yo‘q.</div><button class="btn secondary" id="toCatalog">${icon('bag')} Xaridni boshlash</button>`;
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('box', 'big-ic')}</div>${t`Hali buyurtmangiz yo‘q.`}</div><button class="btn secondary" id="toCatalog">${icon('bag')} ${t`Xaridni boshlash`}</button>`;
     document.getElementById('toCatalog').addEventListener('click', () => root({ name: 'catalog' }));
     return;
   }
   screen.innerHTML =
-    '<div class="section-title">Buyurtmalarim</div>' +
+    `<div class="section-title">${t`Buyurtmalarim`}</div>` +
     orders
       .map(
         (o) => `
@@ -683,9 +736,9 @@ function paintOrders({ orders, page, pages }) {
       .join('') +
     (pages > 1
       ? `<div class="pager">
-        <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>← Oldingi</button>
+        <button class="btn ghost" id="prevPage" ${page <= 1 ? 'disabled' : ''}>${t`← Oldingi`}</button>
         <span class="pager-info">${page}/${pages}</span>
-        <button class="btn ghost" id="nextPage" ${page >= pages ? 'disabled' : ''}>Keyingi →</button>
+        <button class="btn ghost" id="nextPage" ${page >= pages ? 'disabled' : ''}>${t`Keyingi →`}</button>
       </div>`
       : '');
   screen.querySelectorAll('[data-order]').forEach((el) => el.addEventListener('click', () => go({ name: 'order', orderId: el.dataset.order })));
@@ -711,20 +764,20 @@ function paintOrder({ order, paymentDetails }, once) {
   let actions = '';
   if (step) actions += loginStepBlock(step);
   if (order.isUnpaid && !holdPayment) {
-    actions += paymentBlock(order, paymentDetails) + `<button class="btn danger" id="cancelOrder">${icon('x')} Buyurtmani bekor qilish</button>`;
+    actions += paymentBlock(order, paymentDetails) + `<button class="btn danger" id="cancelOrder">${icon('x')} ${t`Buyurtmani bekor qilish`}</button>`;
   }
 
   screen.innerHTML = `
     <div class="section-title">${esc(order.orderNumber)}</div>
     <div class="card">
-      <div class="row"><span class="k">Holat</span><span class="v"><span class="badge" style="background:${statusColor(order.status)}1f;color:${statusColor(order.status)}">${esc(order.statusLabel)}</span></span></div>
-      <div class="row"><span class="k">To‘lov</span><span class="v">${esc(order.paymentStatusLabel)}</span></div>
+      <div class="row"><span class="k">${t`Holat`}</span><span class="v"><span class="badge" style="background:${statusColor(order.status)}1f;color:${statusColor(order.status)}">${esc(order.statusLabel)}</span></span></div>
+      <div class="row"><span class="k">${t`To‘lov`}</span><span class="v">${esc(order.paymentStatusLabel)}</span></div>
       ${items}
       ${info}
-      <div class="total"><span class="k">Jami</span><span class="v">${money(order.total)}</span></div>
+      <div class="total"><span class="k">${t`Jami`}</span><span class="v">${money(order.total)}</span></div>
     </div>
     ${actions}
-    <button class="btn ghost" id="refresh">${icon('refresh')} Holatni yangilash</button>`;
+    <button class="btn ghost" id="refresh">${icon('refresh')} ${t`Holatni yangilash`}</button>`;
 
   if (step) wireLoginStep(order, step, once);
   if (order.isUnpaid && !holdPayment) {
@@ -736,19 +789,17 @@ function paintOrder({ order, paymentDetails }, once) {
 
 /* ---------- login steps (password, codes, approval, Roblox experiences) ---------- */
 
-const EXPERIENCE_PROMPT = 'Rasmdagi o‘yinlardan oxirgi 7 kunda <b>o‘zingiz o‘ynagan 3 tasini</b> tanlang.';
-
 /** Renders the current login step. Prompts come from the server (our own trusted text), so they keep their formatting. */
 function loginStepBlock(step) {
   if (step.type === 'secret') {
-    const intro = `<div class="notice warn">${icon('lock')} Yetkazish uchun oxirgi qadam. Ma’lumot shifrlab saqlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chiriladi.</div>`;
+    const intro = `<div class="notice warn">${icon('lock')} ${t`Yetkazish uchun oxirgi qadam. Ma’lumot shifrlab saqlanadi, faqat admin ko‘radi va buyurtma tugashi bilan o‘chiriladi.`}</div>`;
     const blocks = step.secrets
       .map((s) => {
         const isPass = /password/.test(s.key);
         const input = `<input class="secret-input" data-secret="${esc(s.key)}" type="${isPass ? 'password' : 'text'}" ${isPass ? '' : 'inputmode="numeric"'} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${isPass ? '••••••' : '123456'}" />`;
         const missing =
           s.recognizable || s.optional
-            ? `<button class="btn secondary" data-secret-missing="${esc(s.key)}">${esc(s.missingLabel || '❓ Kod kelmadi / menda yo‘q')}</button>`
+            ? `<button class="btn secondary" data-secret-missing="${esc(s.key)}">${esc(s.missingLabel || t`❓ Kod kelmadi / menda yo‘q`)}</button>`
             : '';
         return `
           <div class="card secret-card">
@@ -757,7 +808,7 @@ function loginStepBlock(step) {
               <p class="hint">${s.prompt}</p>
               ${input}
             </div>
-            <button class="btn gold" data-secret-save="${esc(s.key)}">${icon('send')} Yuborish</button>
+            <button class="btn gold" data-secret-save="${esc(s.key)}">${icon('send')} ${t`Yuborish`}</button>
             ${missing}
           </div>`;
       })
@@ -766,9 +817,9 @@ function loginStepBlock(step) {
   }
   if (step.type === 'approval') {
     return `
-      <div class="notice warn">${icon('shield')} Admin hozir Roblox akkauntingizga kiryapti. Telefoningizda <b>«Are you trying to log in?»</b> oynasi chiqsa, <b>Approve</b> bosing va bu yerda tasdiqlang.</div>
-      <button class="btn gold" id="approveYes">${icon('check')} «Approve»ni bosdim</button>
-      <button class="btn secondary" id="approveNo">${icon('x')} Bunday oyna chiqmadi</button>`;
+      <div class="notice warn">${icon('shield')} ${t`Admin hozir Roblox akkauntingizga kiryapti. Telefoningizda <b>«Are you trying to log in?»</b> oynasi chiqsa, <b>Approve</b> bosing va bu yerda tasdiqlang.`}</div>
+      <button class="btn gold" id="approveYes">${icon('check')} ${t`«Approve»ni bosdim`}</button>
+      <button class="btn secondary" id="approveNo">${icon('x')} ${t`Bunday oyna chiqmadi`}</button>`;
   }
   // experience
   const selected = step.selected ?? [];
@@ -777,10 +828,10 @@ function loginStepBlock(step) {
     .join('');
   const confirm =
     selected.length === 3
-      ? `<button class="btn gold" id="xpConfirm">${icon('check')} Tasdiqlash</button>`
-      : `<div class="notice info">3 ta o‘yinni tanlang (${selected.length}/3).</div>`;
+      ? `<button class="btn gold" id="xpConfirm">${icon('check')} ${t`Tasdiqlash`}</button>`
+      : `<div class="notice info">${t`3 ta o‘yinni tanlang (${selected.length}/3).`}</div>`;
   return `
-    <div class="notice info">${EXPERIENCE_PROMPT}</div>
+    <div class="notice info">${t`Rasmdagi o‘yinlardan oxirgi 7 kunda <b>o‘zingiz o‘ynagan 3 tasini</b> tanlang.`}</div>
     <div class="xp-photo" id="xpPhoto"><div class="spinner"></div></div>
     <div class="xp-grid">${cells}</div>
     ${confirm}`;
@@ -813,11 +864,11 @@ function wireLoginStep(order, step, once) {
 }
 
 async function submitSecret(orderId, key, value, btn) {
-  if (!String(value ?? '').trim()) return fail('Ma’lumotni kiriting.');
+  if (!String(value ?? '').trim()) return fail(t`Ma’lumotni kiriting.`);
   if (btn) btn.disabled = true;
   try {
     const data = await api(`/orders/${orderId}/secret`, { method: 'POST', json: { key, value } });
-    toast('✅ Qabul qilindi va shifrlandi.');
+    toast(t`✅ Qabul qilindi va shifrlandi.`);
     applyOrder('order', data);
   } catch (error) {
     if (btn) btn.disabled = false;
@@ -828,7 +879,7 @@ async function submitSecret(orderId, key, value, btn) {
 async function reportMissingSecret(orderId, key) {
   try {
     const data = await api(`/orders/${orderId}/secret-missing`, { method: 'POST', json: { key } });
-    toast('📨 Adminga xabar berdik.');
+    toast(t`📨 Adminga xabar berdik.`);
     applyOrder('order', data);
   } catch (error) {
     fail(error.message);
@@ -838,7 +889,7 @@ async function reportMissingSecret(orderId, key) {
 async function answerApproval(orderId, answer) {
   try {
     const data = await api(`/orders/${orderId}/approval`, { method: 'POST', json: { answer } });
-    toast(answer === 'approved' ? '✅ Rahmat! Adminga xabar berdik.' : '📨 Adminga xabar berdik.');
+    toast(answer === 'approved' ? t`✅ Rahmat! Adminga xabar berdik.` : t`📨 Adminga xabar berdik.`);
     applyOrder('order', data);
   } catch (error) {
     fail(error.message);
@@ -857,7 +908,7 @@ async function toggleExperience(orderId, n) {
 async function confirmExperience(orderId) {
   try {
     const data = await api(`/orders/${orderId}/experience/confirm`, { method: 'POST' });
-    toast('✅ Tanlovingiz yuborildi!');
+    toast(t`✅ Tanlovingiz yuborildi!`);
     applyOrder('order', data);
   } catch (error) {
     fail(error.message);
@@ -881,7 +932,7 @@ async function loadExperiencePhoto(orderId, once) {
     xpPhoto = { orderId, url: URL.createObjectURL(blob) };
     show();
   } catch {
-    el.innerHTML = '<div class="notice warn">Rasmni yuklab bo‘lmadi. «Holatni yangilash»ni bosing.</div>';
+    el.innerHTML = `<div class="notice warn">${t`Rasmni yuklab bo‘lmadi. «Holatni yangilash»ni bosing.`}</div>`;
   }
 }
 
@@ -890,12 +941,12 @@ function cancelOrder(order) {
     try {
       const data = await api(`/orders/${order.id}/cancel`, { method: 'POST' });
       applyOrder('order', data);
-      toast('Buyurtma bekor qilindi.');
+      toast(t`Buyurtma bekor qilindi.`);
     } catch (error) {
       fail(error.message);
     }
   };
-  if (tg?.showConfirm) tg.showConfirm('Buyurtma bekor qilinsinmi? To‘lagan bo‘lsangiz, chekni yuboring.', (ok) => ok && run());
+  if (tg?.showConfirm) tg.showConfirm(t`Buyurtma bekor qilinsinmi? To‘lagan bo‘lsangiz, chekni yuboring.`, (ok) => ok && run());
   else run();
 }
 
@@ -1986,8 +2037,9 @@ async function refreshCatalog() {
 }
 
 async function boot() {
+  useLanguage(language);
   if (!tg) {
-    screen.innerHTML = '<div class="empty">Bu sahifa faqat Telegram ichida ishlaydi. Botni oching va «🛍 Do‘kon» tugmasini bosing.</div>';
+    screen.innerHTML = `<div class="empty">${t`Bu sahifa faqat Telegram ichida ishlaydi. Botni oching va «🛍 Do‘kon» tugmasini bosing.`}</div>`;
     return;
   }
   tg.ready();
@@ -2007,14 +2059,17 @@ async function boot() {
     }),
   );
 
+  document.querySelectorAll('[data-lang]').forEach((el) => el.addEventListener('click', () => chooseLanguage(el.dataset.lang)));
+
   loading();
   try {
     state.config = await api('/config');
+    if (state.config.language !== language) useLanguage(state.config.language);
     if (isAdmin()) document.getElementById('adminTab')?.removeAttribute('hidden');
     await bootstrapCatalog();
     root({ name: 'catalog' });
   } catch (error) {
-    screen.innerHTML = `<div class="empty"><div class="big">${icon('alert', 'big-ic')}</div>${esc(error.message)}<br /><br />Botni qaytadan oching.</div>`;
+    screen.innerHTML = `<div class="empty"><div class="big">${icon('alert', 'big-ic')}</div>${esc(error.message)}<br /><br />${t`Botni qaytadan oching.`}</div>`;
   }
 }
 

@@ -152,8 +152,8 @@ export async function startFakeTelegram() {
 }
 
 /** Drives the bot like a person: sends text, presses buttons that are really on the last message. */
-export function createPerson(telegram, { id, username, firstName = `User${id}` }) {
-  const from = { id, is_bot: false, first_name: firstName, ...(username && { username }) };
+export function createPerson(telegram, { id, username, firstName = `User${id}`, languageCode }) {
+  const from = { id, is_bot: false, first_name: firstName, ...(languageCode && { language_code: languageCode }), ...(username && { username }) };
   const chat = { id, type: 'private', first_name: firstName };
   let sequence = 0;
   const messages = () =>
@@ -200,6 +200,11 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
 
   const press = (label) => act([pressUpdate(find(label).callback_data)]);
   const pressData = (data) => act([pressUpdate(data)]);
+  /** Like press, for tests in any language: the button must really be on the last message. */
+  const pressShown = (data) => {
+    if (!buttons().some((item) => item.callback_data === data)) throw new Error(`No button with "${data}" on: ${last()?.text}`);
+    return pressData(data);
+  };
   const sendMedia = (media) => act([{ message: { message_id: (sequence += 1), from, chat, date: 1, ...media } }]);
 
   return {
@@ -212,8 +217,8 @@ export function createPerson(telegram, { id, username, firstName = `User${id}` }
     async startOrder(productId) {
       await pressData('k:x');
       await pressData(`k:a:${productId}`);
-      await press('Savatga o‘tish');
-      await press('Buyurtma berish');
+      await pressShown('k');
+      await pressShown('k:go');
     },
     last,
     messages,

@@ -3,6 +3,7 @@ import { btn } from '../keyboards/common.keyboard.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../utils/logger.js';
 import { isBlockedByUser } from '../utils/telegram.js';
+import { inLanguage, languageOf, t } from '../utils/i18n.js';
 
 /** Every button press gets an answer, otherwise Telegram keeps showing a loading spinner. */
 export const answerCallbacks = async (ctx, next) => {
@@ -32,7 +33,7 @@ export const showAppErrors = async (ctx, next) => {
       return;
     }
     const flow = ctx.session?.flow;
-    const cancelRow = flow?.startsWith('admin:') ? cancelFormRow() : [btn('❌ Bekor qilish', 'f:x')];
+    const cancelRow = flow?.startsWith('admin:') ? cancelFormRow() : [btn(t`❌ Bekor qilish`, 'f:x')];
     await ctx.reply(`⚠️ ${error.message}`, flow ? { reply_markup: { inline_keyboard: [cancelRow] } } : undefined);
   }
 };
@@ -45,7 +46,7 @@ export async function handleUnexpectedError(error, ctx) {
   }
   logger.error(`Update ${ctx.update.update_id} (${ctx.updateType}) from ${ctx.from?.id} failed`, error);
   try {
-    const text = '😔 Kutilmagan xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.';
+    const text = inLanguage(languageOf(ctx.user), () => t`😔 Kutilmagan xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.`);
     if (ctx.callbackQuery) await ctx.telegram.answerCbQuery(ctx.callbackQuery.id, text, { show_alert: true }).catch(() => {});
     if (ctx.chat?.type === 'private') await ctx.reply(text);
   } catch (replyError) {

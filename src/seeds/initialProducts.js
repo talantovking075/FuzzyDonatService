@@ -103,7 +103,7 @@ const RULES = `${NO_REFUNDS} ${UNDELIVERED_EXCEPTION}
 
 ⏺ Mahsulot tushgan bo‘lsa ham "tushmadi" deb shantaj qilsangiz, blok bo‘lasiz.`;
 
-const SETTINGS = {
+export const SETTINGS = {
   [RULES_KEY]: RULES,
   about_text:
     'FUZZY PAY — o‘yinlar uchun donat va raqamli mahsulotlar do‘koni.\n\nBrawl Stars, PUBG Mobile, Standoff 2, Roblox, Steam, Telegram Stars va Telegram Premium xizmatlari bir joyda.',

@@ -1,5 +1,6 @@
 import { RATE_LIMIT } from '../config/constants.js';
 import { markBlocked, registerUser } from '../services/user.service.js';
+import { inLanguage, languageOf, t } from '../utils/i18n.js';
 
 /** The shop only works in private chats, where chat ID and user ID are the same person. */
 export const privateChatsOnly = async (ctx, next) => {
@@ -17,11 +18,14 @@ export const loadUser = async (ctx, next) => {
   return next();
 };
 
+/** Everything after this answers in the customer's language. */
+export const speakLanguage = (ctx, next) => inLanguage(languageOf(ctx.user), next);
+
 /** Banned customers cannot do anything in the bot, but they learn why and whom to write to. */
 export const rejectBanned = (adminId) => async (ctx, next) => {
   if (!ctx.user.bannedAt || ctx.from.id === adminId) return next();
-  if (ctx.callbackQuery) return ctx.answerCbQuery('🚫 Siz bloklangansiz. Sababini admindan so‘rang.', { show_alert: true });
-  return ctx.reply(`🚫 <b>Siz bloklangansiz</b> va botdan foydalana olmaysiz.\n\nXato deb hisoblasangiz, <a href="tg://user?id=${adminId}">adminga</a> yozing.`, {
+  if (ctx.callbackQuery) return ctx.answerCbQuery(t`🚫 Siz bloklangansiz. Sababini admindan so‘rang.`, { show_alert: true });
+  return ctx.reply(t`🚫 <b>Siz bloklangansiz</b> va botdan foydalana olmaysiz.\n\nXato deb hisoblasangiz, <a href="tg://user?id=${adminId}">adminga</a> yozing.`, {
     parse_mode: 'HTML',
   });
 };
@@ -44,7 +48,7 @@ export function rateLimit(adminId, { max, windowMs } = RATE_LIMIT) {
     entry.count += 1;
     if (entry.count <= max) return next();
     if (entry.count > max + 1) return undefined;
-    const warning = '🐢 Juda tez! Bir necha soniya kuting.';
+    const warning = inLanguage(languageOf({ languageCode: ctx.from.language_code }), () => t`🐢 Juda tez! Bir necha soniya kuting.`);
     return ctx.callbackQuery ? ctx.answerCbQuery(warning, { show_alert: true }) : ctx.reply(warning);
   };
 }

@@ -9,7 +9,7 @@ export async function registerUser(from) {
   const upsert = () =>
     User.findOneAndUpdate(
       { telegramId: from.id },
-      { $set: { username: from.username ?? null, firstName: from.first_name ?? '', isBlocked: false } },
+      { $set: { username: from.username ?? null, firstName: from.first_name ?? '', languageCode: from.language_code ?? null, isBlocked: false } },
       { upsert: true, returnDocument: 'after' },
     );
   try {
@@ -21,6 +21,8 @@ export async function registerUser(from) {
 }
 
 export const markBlocked = (telegramId, isBlocked = true) => User.updateOne({ telegramId }, { $set: { isBlocked } });
+
+export const setLanguage = (id, language) => User.findByIdAndUpdate(id, { $set: { language } }, { returnDocument: 'after', runValidators: true });
 
 export const findByTelegramId = (telegramId) => User.findOne({ telegramId });
 

@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 import { isDuplicateKey, withTransaction } from '../utils/database.js';
 import { slugify } from '../utils/slugify.js';
 import { logAdminAction } from './admin-log.service.js';
+import { t } from '../utils/i18n.js';
 
 const NOT_FOUND = 'Kategoriya topilmadi yoki o‘chirilgan.';
 const EDITABLE = ['name', 'emoji', 'description', 'imageUrl', 'sortOrder', 'defaultRequiredFields', 'isActive'];
@@ -14,7 +15,7 @@ export const listAllGames = () => Game.find({ deletedAt: null }).sort(bySortOrde
 
 export async function getActiveGame(id) {
   const game = await Game.findOne({ _id: id, deletedAt: null, isActive: true });
-  if (!game) throw new AppError('Bu kategoriya hozircha mavjud emas.');
+  if (!game) throw new AppError(t`Bu kategoriya hozircha mavjud emas.`);
   return game;
 }
 

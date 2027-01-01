@@ -4,13 +4,14 @@ import { demoProvider } from '../services/payment/demo.provider.js';
 import { escapeHTML } from './escapeHTML.js';
 import { formatDate } from './formatDate.js';
 import { formatPrice } from './formatPrice.js';
+import { t } from './i18n.js';
 
 // Message texts that are shared between handlers and notifications.
 
 const customerInfoLines = (customerInfo) =>
   customerInfo.length > 0
-    ? customerInfo.map(({ label, value }) => `👤 ${escapeHTML(label)}: <code>${escapeHTML(value)}</code>`).join('\n')
-    : '🗑 Akkaunt ma’lumotlari o‘chirilgan';
+    ? customerInfo.map(({ label, value }) => `👤 ${escapeHTML(t(label))}: <code>${escapeHTML(value)}</code>`).join('\n')
+    : t`🗑 Akkaunt ma’lumotlari o‘chirilgan`;
 
 // Most names already contain the amount ("60 UC"), and passes have the amount "1".
 const amountLabel = ({ productName, amount }) => (amount === '1' || productName.includes(amount) ? '' : ` (${escapeHTML(amount)})`);
@@ -20,7 +21,7 @@ const itemLine = ({ gameName, productName, amount, price, quantity }) =>
     quantity > 1 ? ` × ${quantity} = ${formatPrice(price * quantity)}` : ` = ${formatPrice(price)}`
   }`;
 
-export const itemsSummary = (items, total) => `${items.map(itemLine).join('\n')}\n\n💰 Jami: <b>${formatPrice(total)}</b>`;
+export const itemsSummary = (items, total) => `${items.map(itemLine).join('\n')}\n\n${t`💰 Jami: <b>${formatPrice(total)}</b>`}`;
 
 export const orderSummary = ({ items, total, customerInfo }) => `${itemsSummary(items, total)}\n${customerInfoLines(customerInfo)}`;
 
@@ -45,14 +46,14 @@ export function orderEmoji({ status, paymentStatus }) {
 
 export const stars = (rating) => '⭐'.repeat(rating);
 
-export const ratingSummary = ({ average, count }) => (count > 0 ? `📊 O‘rtacha baho: <b>${average.toFixed(1)}</b> / 5 (${count} ta)` : '📊 Hali baho yo‘q');
+export const ratingSummary = ({ average, count }) => (count > 0 ? t`📊 O‘rtacha baho: <b>${average.toFixed(1)}</b> / 5 (${count} ta)` : t`📊 Hali baho yo‘q`);
 
 const reviewBody = (order) => `${stars(order.review.rating)} · ${escapeHTML(order.productNameSnapshot)}\n«${escapeHTML(order.review.text)}»`;
 
 /** What everybody sees. Neither the order number nor the username is shown. */
 export function publicReviewText(order) {
   const name = order.review.anonymous ? '' : order.userId?.firstName;
-  return `${reviewBody(order)}\n— ${escapeHTML(name || 'Mijoz')}`;
+  return `${reviewBody(order)}\n— ${escapeHTML(name || t`Mijoz`)}`;
 }
 
 export const adminReviewText = (order) =>
@@ -62,29 +63,29 @@ export const adminReviewText = (order) =>
 
 const orderFooter = (order) =>
   [
-    `📌 Holat: <b>${ORDER_STATUS_LABEL[order.status]}</b>`,
-    `💳 To‘lov: ${PAYMENT_STATUS_LABEL[order.paymentStatus]}`,
-    `🕒 Sana: ${formatDate(order.createdAt)}`,
+    t`📌 Holat: <b>${t(ORDER_STATUS_LABEL[order.status])}</b>`,
+    t`💳 To‘lov: ${t(PAYMENT_STATUS_LABEL[order.paymentStatus])}`,
+    t`🕒 Sana: ${formatDate(order.createdAt)}`,
   ].join('\n');
 
 const isMoneyInvolved = ({ paymentStatus }) => [PAYMENT_STATUS.REVIEW, PAYMENT_STATUS.PAID].includes(paymentStatus);
 
 function customerHint(order) {
-  if (order.expiredAt) return '⌛️ To‘lov cheki o‘z vaqtida kelmagani uchun buyurtma bekor bo‘ldi. Pul o‘tkazgan bo‘lsangiz, adminga yozing.';
-  if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? '💬 To‘lovingiz bo‘yicha adminga yozing.' : '';
-  if (order.status === ORDER_STATUS.COMPLETED) return '🔐 Parol bergan bo‘lsangiz, uni endi almashtirib qo‘ying.';
-  if (order.paymentStatus === PAYMENT_STATUS.DEMO) return demoProvider.customerNotice;
+  if (order.expiredAt) return t`⌛️ To‘lov cheki o‘z vaqtida kelmagani uchun buyurtma bekor bo‘ldi. Pul o‘tkazgan bo‘lsangiz, adminga yozing.`;
+  if (order.status === ORDER_STATUS.CANCELLED) return isMoneyInvolved(order) ? t`💬 To‘lovingiz bo‘yicha adminga yozing.` : '';
+  if (order.status === ORDER_STATUS.COMPLETED) return t`🔐 Parol bergan bo‘lsangiz, uni endi almashtirib qo‘ying.`;
+  if (order.paymentStatus === PAYMENT_STATUS.DEMO) return t(demoProvider.customerNotice);
   if (order.status !== ORDER_STATUS.PENDING) return '';
   return {
-    [PAYMENT_STATUS.AWAITING]: '👉 To‘lovni amalga oshirib, chek rasmini yuboring. 2 kun ichida to‘lanmasa, buyurtma o‘zi bekor bo‘ladi.',
-    [PAYMENT_STATUS.REVIEW]: 'Admin to‘lovni tekshirmoqda. Natija haqida xabar beramiz.',
-    [PAYMENT_STATUS.FAILED]: '👉 Admin to‘lovni topa olmadi. To‘lovni tekshirib, to‘g‘ri chekni yuboring yoki adminga yozing.',
+    [PAYMENT_STATUS.AWAITING]: t`👉 To‘lovni amalga oshirib, chek rasmini yuboring. 2 kun ichida to‘lanmasa, buyurtma o‘zi bekor bo‘ladi.`,
+    [PAYMENT_STATUS.REVIEW]: t`Admin to‘lovni tekshirmoqda. Natija haqida xabar beramiz.`,
+    [PAYMENT_STATUS.FAILED]: t`👉 Admin to‘lovni topa olmadi. To‘lovni tekshirib, to‘g‘ri chekni yuboring yoki adminga yozing.`,
   }[order.paymentStatus];
 }
 
 export function customerOrderText(order) {
   const hint = customerHint(order);
-  return `🧾 <b>Buyurtma ${order.orderNumber}</b>\n\n${snapshotSummary(order)}\n\n${orderFooter(order)}${hint ? `\n\n${hint}` : ''}`;
+  return `${t`🧾 <b>Buyurtma ${order.orderNumber}</b>`}\n\n${snapshotSummary(order)}\n\n${orderFooter(order)}${hint ? `\n\n${hint}` : ''}`;
 }
 
 export const userLink = (user) =>

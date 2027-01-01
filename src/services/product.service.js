@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 import { withTransaction } from '../utils/database.js';
 import { paginate } from '../utils/paginate.js';
 import { logAdminAction } from './admin-log.service.js';
+import { t } from '../utils/i18n.js';
 
 const NOT_FOUND = 'Mahsulot topilmadi yoki o‘chirilgan.';
 // The price is not here on purpose: it can only change through changePrice().
@@ -23,7 +24,7 @@ export const countUnverified = (filter = {}) => Product.countDocuments({ ...filt
 export async function getPurchasable(id) {
   const product = await Product.findOne({ _id: id, deletedAt: null, isActive: true });
   const game = product && (await Game.findOne({ _id: product.gameId, deletedAt: null, isActive: true }));
-  if (!game) throw new AppError('Bu mahsulot hozircha sotuvda yo‘q.');
+  if (!game) throw new AppError(t`Bu mahsulot hozircha sotuvda yo‘q.`);
   return { product, game };
 }
 

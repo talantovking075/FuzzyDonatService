@@ -8,6 +8,7 @@ import { isBlockedByUser, messageOptions } from '../utils/telegram.js';
 import { adminOrderText, adminReviewText, customerOrderText, stars, userLink } from '../utils/views.js';
 import { findReusedProof, listUnnotifiedOrders, markAdminNotified } from './order.service.js';
 import { markBlocked } from './user.service.js';
+import { inLanguage, languageOf, t } from '../utils/i18n.js';
 
 const RETRY_INTERVAL_MS = 2 * 60 * 1000;
 const approvalPhoto = createPhoto('roblox-approve.jpg');
@@ -53,7 +54,7 @@ export function createNotificationService({ telegram, adminId }) {
     if (await send(adminId, text, adminOrderRows(order))) await markAdminNotified(order._id);
   }
 
-  return {
+  const messages = {
     newOrder,
     paymentProof,
     /** Another picture of the album the receipt came in. */
@@ -64,18 +65,24 @@ export function createNotificationService({ telegram, adminId }) {
       send(adminId, `🔑 <b>${order.orderNumber}</b>: ${SECRET_FIELDS[key].label} keldi.`, secretReceivedRows(order, key)),
 
     /** Resolves to false if the customer could not be reached, like the next one. */
-    secretRequested: (order, key, again) =>
-      send(
+    secretRequested(order, key, again) {
+      const { label, prompt, recognizable } = SECRET_FIELDS[key];
+      const problem = again ? t`⚠️ Oldin yuborgan ma’lumotingiz to‘g‘ri kelmadi yoki eskirdi. ` : '';
+      const request = recognizable
+        ? t`${t(prompt)}\n\nKodni shu yerga yozing 👇`
+        : t`Admin buyurtmangizni bajarmoqda va sizdan ${again ? t('yangi ') : ''}<b>${t(label)}</b> kerak. Tugmani bosib kiriting 👇`;
+      return send(
         order.userId.telegramId,
-        `🔑 <b>Buyurtma ${order.orderNumber}</b>\n\n${again ? '⚠️ Oldin yuborgan ma’lumotingiz to‘g‘ri kelmadi yoki eskirdi. ' : ''}${SECRET_FIELDS[key].recognizable ? `${SECRET_FIELDS[key].prompt}\n\nKodni shu yerga yozing` : `Admin buyurtmangizni bajarmoqda va sizdan ${again ? 'yangi ' : ''}<b>${SECRET_FIELDS[key].label}</b> kerak. Tugmani bosib kiriting`} 👇`,
+        `${t`🔑 <b>Buyurtma ${order.orderNumber}</b>`}\n\n${problem}${request}`,
         [...secretRequestRows(order, key), ...noCodeRows({ id: order.id, status: order.status, secretRequests: [{ key }] }, key)],
-      ),
+      );
+    },
 
     /** Resolves to false if the customer could not be reached. The code and the cloud password are asked together. */
     telegramLoginRequested: (order) =>
       send(
         order.userId.telegramId,
-        `🔐 <b>Buyurtma ${order.orderNumber}</b>
+        t`🔐 <b>Buyurtma ${order.orderNumber}</b>
 
 Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
 
@@ -87,7 +94,7 @@ Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
           ...secretRequestRows(order, 'telegram_login_code'),
           ...secretRequestRows(order, 'telegram_cloud_password'),
           ...noCodeRows({ id: order.id, status: order.status, secretRequests: [{ key: 'telegram_cloud_password' }] }, 'telegram_cloud_password'),
-          [{ text: '⏭ Keyinroq', callback_data: `o:${order.id}` }],
+          [{ text: t`⏭ Keyinroq`, callback_data: `o:${order.id}` }],
         ],
       ),
 
@@ -97,7 +104,7 @@ Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
     unpaidReminder: (order) =>
       send(
         order.userId.telegramId,
-        `⏰ <b>Buyurtmangiz to‘lovni kutmoqda</b>\n\nTo‘lagan bo‘lsangiz, chek rasmini yuboring. Fikringizdan qaytgan bo‘lsangiz, bekor qiling.\n\n${customerOrderText(order)}`,
+        t`⏰ <b>Buyurtmangiz to‘lovni kutmoqda</b>\n\nTo‘lagan bo‘lsangiz, chek rasmini yuboring. Fikringizdan qaytgan bo‘lsangiz, bekor qiling.\n\n${customerOrderText(order)}`,
         orderStatusRows(order),
       ),
 
@@ -105,7 +112,7 @@ Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
       send(adminId, `⏰ <b>${orders.length} ta chek javobingizni kutmoqda</b>\n\nMijozlar pul o‘tkazib, kutib turibdi. Tekshirib, tasdiqlang yoki rad eting 👇`, waitingReceiptRows(orders)),
 
     askRating: (order) =>
-      send(order.userId.telegramId, `⭐ <b>Xizmatimiz yoqdimi?</b>\n\n${order.orderNumber} buyurtmasini baholang 👇`, ratingRows(order)),
+      send(order.userId.telegramId, t`⭐ <b>Xizmatimiz yoqdimi?</b>\n\n${order.orderNumber} buyurtmasini baholang 👇`, ratingRows(order)),
 
     lowRating: (order, user) =>
       send(adminId, `⚠️ <b>${order.orderNumber}</b> past baholandi: ${stars(order.review.rating)}\n\n🙋 Mijoz: ${userLink(user)}. Nima yoqmaganini so‘rab ko‘ring.`, [
@@ -119,27 +126,27 @@ Admin akkauntingizga kirmoqda. Yetkazish uchun 2 narsa kerak:
       const { telegramId } = order.userId;
       try {
         await telegram.sendPhoto(telegramId, photoFileId, {
-          caption: `🎮 <b>Buyurtma ${order.orderNumber}: qaysi o‘yinlarni o‘ynagansiz?</b>\n\nRoblox xavfsizlik uchun so‘rayapti. Rasmда 6 ta o‘yin bor (1–6).`,
+          caption: t`🎮 <b>Buyurtma ${order.orderNumber}: qaysi o‘yinlarni o‘ynagansiz?</b>\n\nRoblox xavfsizlik uchun so‘rayapti. Rasmda 6 ta o‘yin bor (1–6).`,
           parse_mode: 'HTML',
         });
       } catch (error) {
         if (isBlockedByUser(error)) await markBlocked(telegramId).catch(() => {});
         return false;
       }
-      return send(telegramId, experiencePrompt, experienceRows(order));
+      return send(telegramId, experiencePrompt(), experienceRows(order));
     },
 
     experienceAnswered: (order) =>
       send(
         adminId,
-        `🎮 <b>${order.orderNumber}</b>: mijoz o‘ynagan deб <b>${order.experienceCheck.selected.join(', ')}</b> -raqamli o‘yinlarni tanladi. Roblox ekranida shularni belgilang.`,
+        `🎮 <b>${order.orderNumber}</b>: mijoz o‘ynagan deb <b>${order.experienceCheck.selected.join(', ')}</b> -raqamli o‘yinlarni tanladi. Roblox ekranida shularni belgilang.`,
         [[{ text: '🛒 Buyurtmani ochish', callback_data: `a:o:v:${order.id}` }]],
       ),
 
     /** Resolves to false if the customer could not be reached. */
     async approvalRequested(order) {
       const { telegramId } = order.userId;
-      const text = `📲 <b>Buyurtma ${order.orderNumber}: kirishni tasdiqlang</b>
+      const text = t`📲 <b>Buyurtma ${order.orderNumber}: kirishni tasdiqlang</b>
 
 Admin hozir buyurtmangizni bajarish uchun Roblox akkauntingizga kiryapti. Telefoningizda <b>Roblox ilovasini oching</b>: «Are you trying to log in to a new device?» degan oyna chiqadi.
 
@@ -165,22 +172,34 @@ Admin hozir buyurtmangizni bajarish uchun Roblox akkauntingizga kiryapti. Telefo
         approvalAnsweredRows(order),
       ),
 
-    unbanned: (user) => send(user.telegramId, '✅ Siz blokdan chiqarildingiz. Botdan yana foydalanishingiz mumkin: /start'),
+    unbanned: (user) => send(user.telegramId, t`✅ Siz blokdan chiqarildingiz. Botdan yana foydalanishingiz mumkin: /start`),
 
     orderStatusChanged: (order) =>
       send(
         order.userId.telegramId,
         `${
           order.status === ORDER_STATUS.COMPLETED
-            ? '🎉 <b>Buyurtmangiz bajarildi!</b>\n\n✅ Iltimos, akkauntingizni yoki mahsulotni tekshirib ko‘ring.'
-            : '🔔 <b>Buyurtmangiz holati o‘zgardi</b>'
+            ? t`🎉 <b>Buyurtmangiz bajarildi!</b>\n\n✅ Iltimos, akkauntingizni yoki mahsulotni tekshirib ko‘ring.`
+            : t`🔔 <b>Buyurtmangiz holati o‘zgardi</b>`
         }\n\n${customerOrderText(order)}`,
         orderStatusRows(order),
       ),
+  };
+
+  // Every message is written in the language of whoever reads it, not of whoever caused it: an order placed by a
+  // Russian-speaking customer is announced to the admin in Uzbek, and the other way round.
+  const TO_CUSTOMER = ['secretRequested', 'telegramLoginRequested', 'unpaidReminder', 'askRating', 'experienceRequested', 'approvalRequested', 'orderStatusChanged', 'unbanned'];
+  for (const [name, message] of Object.entries(messages)) {
+    const languageFor = TO_CUSTOMER.includes(name) ? (target) => languageOf(target.userId ?? target) : () => 'uz';
+    messages[name] = (...args) => inLanguage(languageFor(args[0]), () => message(...args));
+  }
+
+  return {
+    ...messages,
 
     /** Orders whose notification failed or was cut off by a restart. */
     async retryNewOrders(quietMs = 0) {
-      for (const order of await listUnnotifiedOrders(quietMs)) await newOrder(order, order.userId);
+      for (const order of await listUnnotifiedOrders(quietMs)) await messages.newOrder(order, order.userId);
     },
 
     /** Keeps trying while the bot runs, so a short Telegram outage does not hide a paid order until the next restart. */

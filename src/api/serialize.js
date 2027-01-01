@@ -20,11 +20,12 @@ import {
   TELEGRAM_CODES,
 } from '../config/secretFields.js';
 import { isUnpaid } from '../services/order.service.js';
+import { t } from '../utils/i18n.js';
 
 /** Field metadata the Mini App needs to render an input. No parsing rules or secrets leave the server. */
 export const fieldMeta = (key) => {
   const field = CUSTOMER_FIELDS[key];
-  return field && { key, label: field.label, prompt: field.prompt, example: field.example, offerOwnUsername: Boolean(field.offerOwnUsername) };
+  return field && { key, label: t(field.label), prompt: t(field.prompt), example: field.example, offerOwnUsername: Boolean(field.offerOwnUsername) };
 };
 
 /** The public URL of a product's uploaded photo, with a cache-busting stamp, or null when it has none. */
@@ -38,7 +39,7 @@ export const serializeProduct = (product) => ({
   price: product.price,
   currency: product.currency ?? CURRENCY,
   productType: product.productType,
-  productTypeLabel: PRODUCT_TYPE_LABEL[product.productType] ?? product.productType,
+  productTypeLabel: t(PRODUCT_TYPE_LABEL[product.productType] ?? product.productType),
   requiredFields: product.requiredFields ?? [],
   image: productImage(product),
 });
@@ -48,7 +49,7 @@ export const serializeGame = (game, products) => ({
   slug: game.slug,
   name: game.name,
   emoji: game.emoji,
-  description: game.description ?? '',
+  description: t(game.description ?? ''),
   imageUrl: game.imageUrl ?? null,
   products: products.map(serializeProduct),
 });
@@ -58,10 +59,10 @@ const secretMeta = (key) => {
   const field = SECRET_FIELDS[key];
   return {
     key,
-    label: field.label,
-    prompt: field.prompt,
+    label: t(field.label),
+    prompt: t(field.prompt),
     optional: Boolean(field.optional),
-    missingLabel: field.missingLabel ?? null,
+    missingLabel: field.missingLabel ? t(field.missingLabel) : null,
     recognizable: Boolean(field.recognizable),
   };
 };
@@ -87,18 +88,18 @@ function loginStep(order) {
 function pendingLoginStep(order) {
   const step = loginStep(order);
   if (!step) return null;
-  if (step.type === 'secret') return SECRET_FIELDS[step.secrets[0].key].label;
-  if (step.type === 'approval') return 'Roblox kirishini tasdiqlash';
-  return 'Roblox: 6 o‘yindan 3 tasini tanlash';
+  if (step.type === 'secret') return step.secrets[0].label;
+  if (step.type === 'approval') return t`Roblox kirishini tasdiqlash`;
+  return t`Roblox: 6 o‘yindan 3 tasini tanlash`;
 }
 
 export const serializeOrder = (order) => ({
   id: order.id,
   orderNumber: order.orderNumber,
   status: order.status,
-  statusLabel: ORDER_STATUS_LABEL[order.status] ?? order.status,
+  statusLabel: t(ORDER_STATUS_LABEL[order.status] ?? order.status),
   paymentStatus: order.paymentStatus,
-  paymentStatusLabel: PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus,
+  paymentStatusLabel: t(PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus),
   title: order.productNameSnapshot,
   total: order.priceSnapshot,
   currency: order.currency,
@@ -109,7 +110,7 @@ export const serializeOrder = (order) => ({
     price: item.price,
     quantity: item.quantity,
   })),
-  customerInfo: (order.customerInfo ?? []).map(({ label, value }) => ({ label, value })),
+  customerInfo: (order.customerInfo ?? []).map(({ label, value }) => ({ label: t(label), value })),
   isUnpaid: isUnpaid(order),
   hasReceipt: Boolean(order.paymentProof),
   pendingLoginStep: pendingLoginStep(order),
@@ -177,8 +178,8 @@ export const serializeAdminOrderRow = (order) => ({
   orderNumber: order.orderNumber,
   title: order.productNameSnapshot,
   status: order.status,
-  statusLabel: ORDER_STATUS_LABEL[order.status] ?? order.status,
-  paymentStatusLabel: PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus,
+  statusLabel: t(ORDER_STATUS_LABEL[order.status] ?? order.status),
+  paymentStatusLabel: t(PAYMENT_STATUS_LABEL[order.paymentStatus] ?? order.paymentStatus),
   total: order.priceSnapshot,
   currency: order.currency,
   pendingLoginStep: pendingLoginStep(order),
@@ -192,7 +193,7 @@ export const serializeAdminProduct = (product) => ({
   price: product.price,
   currency: product.currency ?? CURRENCY,
   productType: product.productType,
-  productTypeLabel: PRODUCT_TYPE_LABEL[product.productType] ?? product.productType,
+  productTypeLabel: t(PRODUCT_TYPE_LABEL[product.productType] ?? product.productType),
   requiredFields: product.requiredFields ?? [],
   isActive: product.isActive !== false,
   priceVerified: Boolean(product.priceVerified),
